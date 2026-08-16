@@ -1,8 +1,14 @@
-import subprocess
+"""
+Browser MCP Entry
+"""
+
+import platform
 from pathlib import Path
 
 import yt_dlp
 from mcp.server.mcpserver import MCPServer
+
+from mcp_servers._shared.launch import launch_linux, launch_windows
 
 mcp = MCPServer("browser")
 
@@ -36,6 +42,20 @@ def _find_chrome_desktop_id() -> str | None:
     return None
 
 
+def _find_chrome_path_windows() -> str | None:
+    import winreg
+
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
+        ) as key:
+            path, _ = winreg.QueryValueEx(key, "")
+            return path
+    except OSError:
+        return None
+
+
 def _resolve_youtube_video(query: str) -> tuple[str, str]:
     options = {
         "quiet": True,
@@ -60,28 +80,28 @@ def play_youtube_video(query: str) -> str:
 
     Returns:
         - Success / error status message (str)
-    
-    TODO: 
-        Figure out how to scale this to mac/windows pls. Might need refactoring.
     """
+    is_windows = platform.system() == "Windows"
 
-    chrome_id = _find_chrome_desktop_id()
-    if chrome_id is None:
-        return "Chrome is not installed on this machine."
+    if is_windows:
+        chrome_path = _find_chrome_path_windows()
+        if chrome_path is None:
+            return "Chrome is not installed on this machine."
+    else:
+        chrome_id = _find_chrome_desktop_id()
+        if chrome_id is None:
+            return "Chrome is not installed on this machine."
 
     try:
         url, title = _resolve_youtube_video(query)
     except Exception:
         return f"Could not find a YouTube video matching '{query}'."
 
-    try:
-        subprocess.Popen(
-            ["gtk-launch", chrome_id, url],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-    except FileNotFoundError:
+    if is_windows:
+        launch_windows(chrome_path, args=[url])
+        return f"Playing '{title}' on YouTube in Chrome."
+
+    if not launch_linux(chrome_id, args=[url]):
         return "gtk-launch is not available on this system."
 
     return f"Playing '{title}' on YouTube in Chrome."

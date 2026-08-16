@@ -3,11 +3,14 @@ System MCP Entry
 """
 
 import difflib
-import subprocess
+import os
+import platform
 from configparser import ConfigParser
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
+
+from mcp_servers._shared.launch import launch_linux, launch_windows
 
 mcp = MCPServer("system-control")
 
@@ -49,17 +52,49 @@ def _iter_desktop_entries() -> dict[str, str]:
     return entries
 
 
+_FUZZY_MATCH_CUTOFF = 0.65
+
+
 def _resolve_app(app_name: str) -> str | None:
     entries = _iter_desktop_entries()
     query = app_name.lower().strip()
     if query in entries:
         return entries[query]
-    matches = difflib.get_close_matches(query, entries.keys(), n=1, cutoff=0.5)
-    if matches:
-        return entries[matches[0]]
     for name, desktop_id in entries.items():
         if query in name:
             return desktop_id
+    matches = difflib.get_close_matches(query, entries.keys(), n=1, cutoff=_FUZZY_MATCH_CUTOFF)
+    if matches:
+        return entries[matches[0]]
+    return None
+
+
+def _iter_windows_shortcuts() -> dict[str, Path]:
+    """Maps display name (lowercase) to Start Menu shortcut path."""
+    shortcut_dirs = [
+        Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+        Path(os.environ.get("PROGRAMDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+    ]
+    entries: dict[str, Path] = {}
+    for shortcut_dir in shortcut_dirs:
+        if not shortcut_dir.is_dir():
+            continue
+        for shortcut in shortcut_dir.rglob("*.lnk"):
+            entries[shortcut.stem.lower()] = shortcut
+    return entries
+
+
+def _resolve_app_windows(app_name: str) -> Path | None:
+    entries = _iter_windows_shortcuts()
+    query = app_name.lower().strip()
+    if query in entries:
+        return entries[query]
+    for name, path in entries.items():
+        if query in name:
+            return path
+    matches = difflib.get_close_matches(query, entries.keys(), n=1, cutoff=_FUZZY_MATCH_CUTOFF)
+    if matches:
+        return entries[matches[0]]
     return None
 
 
@@ -71,25 +106,21 @@ def open_app(app_name: str) -> str:
     Args: 
         - app_name (str): (e.g. "firefox", "vs code").
 
-    Returns: 
+    Returns:
         - Success / Error status message (str)
-    
-    TODO: 
-        Figure out how to scale this to mac/windows pls. Might need refactoring.
-    
     """
+    if platform.system() == "Windows":
+        shortcut = _resolve_app_windows(app_name)
+        if shortcut is None:
+            return f"Could not find an installed application matching '{app_name}'."
+        launch_windows(shortcut)
+        return f"Launched '{app_name}'."
+
     desktop_id = _resolve_app(app_name)
     if desktop_id is None:
         return f"Could not find an installed application matching '{app_name}'."
 
-    try:
-        subprocess.Popen(
-            ["gtk-launch", desktop_id],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-    except FileNotFoundError:
+    if not launch_linux(desktop_id):
         return "gtk-launch is not available on this system."
 
     return f"Launched '{app_name}' ({desktop_id})."
