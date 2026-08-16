@@ -1,0 +1,50 @@
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import Literal
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    input: dict
+
+
+@dataclass
+class ToolResult:
+    tool_call_id: str
+    content: str
+
+
+@dataclass
+class Message:
+    """Provider-neutral conversation turn. Exactly one of text / tool_calls /
+    tool_results is meaningfully populated per message - each LLMClient
+    translates this into its own wire format on every call.
+
+    provider_raw is an escape hatch: opaque, provider-specific content that
+    must round-trip back to that same provider byte-for-byte (e.g. Claude's
+    native web search results carry encrypted_content that the API rejects
+    with a 400 if it's missing or reconstructed instead of passed through
+    verbatim). When set, the owning LLMClient uses it as-is instead of
+    rebuilding wire content from text/tool_calls; other providers ignore it."""
+
+    role: Literal["user", "assistant"]
+    text: str | None = None
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    tool_results: list[ToolResult] = field(default_factory=list)
+    provider_raw: object | None = None
+
+
+@dataclass
+class LLMResponse:
+    text: str
+    tool_calls: list[ToolCall]
+    provider_raw: object | None = None
+
+
+class LLMClient(ABC):
+    @abstractmethod
+    async def generate(
+        self, system: str, tools: list[dict], history: list[Message]
+    ) -> LLMResponse: ...
