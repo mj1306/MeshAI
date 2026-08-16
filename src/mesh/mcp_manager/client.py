@@ -21,6 +21,10 @@ _DESKTOP_SESSION_ENV_VARS = [
     "DBUS_SESSION_BUS_ADDRESS",
     "XDG_SESSION_TYPE",
     "XDG_CURRENT_DESKTOP",
+    # Windows: needed to find machine-wide Start Menu shortcuts and per-app
+    # data dirs (e.g. Spotify's install path) - not in the MCP SDK's
+    # get_default_environment() by default, unlike APPDATA/LOCALAPPDATA.
+    "PROGRAMDATA",
 ]
 
 
