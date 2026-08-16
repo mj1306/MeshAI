@@ -1,11 +1,68 @@
-.venv/
+# --- Python ---
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Secrets / credentials ---
+# Real env files, never the committed .env.example template (gitignore
+# matches exact names, not prefixes, so .env.example is unaffected).
 .env
+.env.local
+.env.*.local
+# Cached OAuth tokens for any integration, present or future - matches
+# .spotify_token.json, .gmail_token.json, and whatever gets added next
+# without needing a gitignore update each time.
+.*_token.json
+*.token.json
+token.json
+token.pickle
+# Common credential file shapes 
+credentials.json
+*credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# --- Project data ---
 logs/
+*.log
 models/
-.spotify_token.json
-.gmail_token.json
+
+# --- OS junk ---
+# Windows
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+# Linux
+*~
+
+# --- Editor / IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
 
 # ADMIN LEVEL (This is just stuff I made that don't need to be commtited)
 
