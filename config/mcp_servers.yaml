@@ -1,0 +1,9 @@
+# Each entry here is one MCP server that Mesh connects to on startup.
+# Add a new capability by adding a new entry, no core code changes needed.
+servers:
+  system_control:
+    script: mcp_servers/system_control/server.py
+  browser:
+    script: mcp_servers/browser/server.py
+  spotify:
+    script: mcp_servers/spotify/server.py

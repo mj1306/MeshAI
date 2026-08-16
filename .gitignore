@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+logs/
+models/
+.spotify_token.json
+
+# ADMIN LEVEL (This is just stuff I made that don't need to be commtited)
+
+spec.md
