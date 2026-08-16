@@ -1,4 +1,5 @@
 import asyncio
+import time
 import uuid
 
 import anthropic
@@ -43,8 +44,13 @@ async def run_one_turn(
         audio_path = await asyncio.to_thread(record_until_enter)
         logger.info("recording_complete", path=str(audio_path))
 
+        stt_start = time.perf_counter()
         transcript = await asyncio.to_thread(transcriber.transcribe, audio_path)
-        logger.info("transcription_complete", transcript=transcript)
+        logger.info(
+            "transcription_complete",
+            transcript=transcript,
+            duration_ms=round((time.perf_counter() - stt_start) * 1000),
+        )
         if not transcript:
             print("(heard nothing)")
             return
@@ -53,12 +59,17 @@ async def run_one_turn(
         messages.append({"role": "user", "content": transcript})
 
         while True:
+            claude_start = time.perf_counter()
             response = await client.messages.create(
                 model=settings.claude_model,
                 max_tokens=1024,
                 system=SYSTEM_PROMPT,
                 tools=mcp.tool_schemas,
                 messages=messages,
+            )
+            logger.info(
+                "claude_call_complete",
+                duration_ms=round((time.perf_counter() - claude_start) * 1000),
             )
             messages.append({"role": "assistant", "content": response.content})
 
@@ -70,7 +81,12 @@ async def run_one_turn(
                 print(f"Mesh: {final_text}")
                 logger.info("response_complete", response=final_text)
                 if final_text:
+                    tts_start = time.perf_counter()
                     await asyncio.to_thread(speaker.speak, final_text)
+                    logger.info(
+                        "tts_complete",
+                        duration_ms=round((time.perf_counter() - tts_start) * 1000),
+                    )
                 break
 
             tool_results = []
