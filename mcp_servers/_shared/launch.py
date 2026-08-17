@@ -27,3 +27,17 @@ def launch_linux(desktop_id: str, args: list[str] | None = None) -> bool:
     except FileNotFoundError:
         return False
     return True
+
+def launch_darwin(target: str | Path, args: list[str] | None = None) -> bool:
+    """Returns False if 'open' isn't available on this system."""
+    try:
+        subprocess.Popen(
+            ["open", "-a", str(target), *(args or [])],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except FileNotFoundError:
+        return False
+    return True
+

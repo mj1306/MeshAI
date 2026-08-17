@@ -8,7 +8,7 @@ from pathlib import Path
 import yt_dlp
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers._shared.launch import launch_linux, launch_windows
+from mcp_servers._shared.launch import launch_darwin, launch_linux, launch_windows
 
 mcp = MCPServer("browser")
 
@@ -29,6 +29,18 @@ CHROME_DESKTOP_ID_CANDIDATES = [
     "google-chrome-stable",
     "chromium-browser",
     "chromium",
+]
+
+DARWIN_APPLICATION_DIRS = [
+    Path("/Applications"),
+    Path.home() / "Applications",
+    Path("/System/Applications"),
+]
+
+CHROME_DARWIN_CANDIDATES = [
+    "Google Chrome.app",
+    "Chromium.app",
+    "Google Chrome Canary.app",
 ]
 
 
@@ -56,6 +68,17 @@ def _find_chrome_path_windows() -> str | None:
         return None
 
 
+def _find_chrome_path_darwin() -> Path | None:
+    for app_dir in DARWIN_APPLICATION_DIRS:
+        if not app_dir.is_dir():
+            continue
+        for candidate in CHROME_DARWIN_CANDIDATES:
+            candidate_path = app_dir / candidate
+            if candidate_path.exists():
+                return candidate_path
+    return None
+
+
 def _resolve_youtube_video(query: str) -> tuple[str, str]:
     options = {
         "quiet": True,
@@ -81,11 +104,15 @@ def play_youtube_video(query: str) -> str:
     Returns:
         - Success / error status message (str)
     """
-    is_windows = platform.system() == "Windows"
+    system = platform.system()
 
-    if is_windows:
+    if system == "Windows":
         chrome_path = _find_chrome_path_windows()
         if chrome_path is None:
+            return "Chrome is not installed on this machine."
+    elif system == "Darwin":
+        chrome_darwin_path = _find_chrome_path_darwin()
+        if chrome_darwin_path is None:
             return "Chrome is not installed on this machine."
     else:
         chrome_id = _find_chrome_desktop_id()
@@ -97,8 +124,12 @@ def play_youtube_video(query: str) -> str:
     except Exception:
         return f"Could not find a YouTube video matching '{query}'."
 
-    if is_windows:
+    if system == "Windows":
         launch_windows(chrome_path, args=[url])
+        return f"Playing '{title}' on YouTube in Chrome."
+    elif system == "Darwin":
+        if not launch_darwin(chrome_darwin_path, args=[url]):
+            return "open is not available on this system."
         return f"Playing '{title}' on YouTube in Chrome."
 
     if not launch_linux(chrome_id, args=[url]):

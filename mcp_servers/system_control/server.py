@@ -10,7 +10,7 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers._shared.launch import launch_linux, launch_windows
+from mcp_servers._shared.launch import launch_darwin, launch_linux, launch_windows
 
 mcp = MCPServer("system-control")
 
@@ -23,6 +23,14 @@ APPLICATION_DIRS = [
     Path.home() / ".local/share/applications",
     Path("/var/lib/flatpak/exports/share/applications"),
     Path.home() / ".local/share/flatpak/exports/share/applications",
+]
+
+DARWIN_APPLICATION_DIRS = [
+    Path("/Applications"),
+    Path("/System/Applications"),
+    Path("/System/Applications/Utilities"),
+    Path("/Applications/Utilities"),
+    Path.home() / "Applications",
 ]
 
 
@@ -98,6 +106,44 @@ def _resolve_app_windows(app_name: str) -> Path | None:
     return None
 
 
+def _iter_darwin_apps() -> dict[str, Path]:
+    """Maps display name / bundle name (lowercase) to .app Path."""
+    import plistlib
+
+    entries: dict[str, Path] = {}
+    for app_dir in DARWIN_APPLICATION_DIRS:
+        if not app_dir.is_dir():
+            continue
+        for app in app_dir.glob("*.app"):
+            entries[app.stem.lower()] = app
+            plist_path = app / "Contents" / "Info.plist"
+            if plist_path.exists():
+                try:
+                    with open(plist_path, "rb") as f:
+                        pl = plistlib.load(f)
+                        for key in ("CFBundleDisplayName", "CFBundleName"):
+                            val = pl.get(key)
+                            if val and isinstance(val, str):
+                                entries[val.lower()] = app
+                except Exception:
+                    pass
+    return entries
+
+
+def _resolve_app_darwin(app_name: str) -> Path | None:
+    entries = _iter_darwin_apps()
+    query = app_name.lower().strip()
+    if query in entries:
+        return entries[query]
+    for name, path in entries.items():
+        if query in name:
+            return path
+    matches = difflib.get_close_matches(query, entries.keys(), n=1, cutoff=_FUZZY_MATCH_CUTOFF)
+    if matches:
+        return entries[matches[0]]
+    return None
+
+
 @mcp.tool(description=_OPEN_APP_DESCRIPTION)
 def open_app(app_name: str) -> str:
     """
@@ -115,6 +161,13 @@ def open_app(app_name: str) -> str:
             return f"Could not find an installed application matching '{app_name}'."
         launch_windows(shortcut)
         return f"Launched '{app_name}'."
+    elif platform.system() == "Darwin":
+        app_path = _resolve_app_darwin(app_name)
+        if app_path is None:
+            return f"Could not find an installed application matching '{app_name}'."
+        if not launch_darwin(app_path):
+            return "open is not available on this system."
+        return f"Launched '{app_name}' ({app_path.stem})."
 
     desktop_id = _resolve_app(app_name)
     if desktop_id is None:
