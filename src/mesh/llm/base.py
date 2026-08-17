@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import AsyncIterator, Literal
 
 
 @dataclass
@@ -18,7 +18,8 @@ class ToolResult:
 
 @dataclass
 class Message:
-    """Provider-neutral conversation turn. Exactly one of text / tool_calls /
+    """
+    Provider-neutral conversation turn. Exactly one of text / tool_calls /
     tool_results is meaningfully populated per message - each LLMClient
     translates this into its own wire format on every call.
 
@@ -27,7 +28,8 @@ class Message:
     native web search results carry encrypted_content that the API rejects
     with a 400 if it's missing or reconstructed instead of passed through
     verbatim). When set, the owning LLMClient uses it as-is instead of
-    rebuilding wire content from text/tool_calls; other providers ignore it."""
+    rebuilding wire content from text/tool_calls; other providers ignore it.
+    """
 
     role: Literal["user", "assistant"]
     text: str | None = None
@@ -43,8 +45,26 @@ class LLMResponse:
     provider_raw: object | None = None
 
 
+@dataclass
+class TextDelta:
+    text: str
+
+
+@dataclass
+class StreamComplete:
+    response: LLMResponse
+
+
+StreamEvent = TextDelta | StreamComplete
+
+
 class LLMClient(ABC):
     @abstractmethod
     async def generate(
         self, system: str, tools: list[dict], history: list[Message]
     ) -> LLMResponse: ...
+
+    @abstractmethod
+    def generate_stream(
+        self, system: str, tools: list[dict], history: list[Message]
+    ) -> AsyncIterator[StreamEvent]: ...

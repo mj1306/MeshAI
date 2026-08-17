@@ -1,7 +1,17 @@
+from typing import AsyncIterator
+
 from google import genai
 from google.genai import types
 
-from mesh.llm.base import LLMClient, LLMResponse, Message, ToolCall
+from mesh.llm.base import (
+    LLMClient,
+    LLMResponse,
+    Message,
+    StreamComplete,
+    StreamEvent,
+    TextDelta,
+    ToolCall,
+)
 
 
 class GeminiClient(LLMClient):
@@ -9,10 +19,9 @@ class GeminiClient(LLMClient):
         self._client = genai.Client(api_key=api_key)
         self._model = model
 
-    async def generate(
-        self, system: str, tools: list[dict], history: list[Message]
-    ) -> LLMResponse:
-        gemini_tools = [
+    @staticmethod
+    def _gemini_tools(tools: list[dict]) -> list[types.Tool]:
+        return [
             types.Tool(
                 function_declarations=[
                     types.FunctionDeclaration(
@@ -25,11 +34,14 @@ class GeminiClient(LLMClient):
             )
         ]
 
+    async def generate(
+        self, system: str, tools: list[dict], history: list[Message]
+    ) -> LLMResponse:
         response = await self._client.aio.models.generate_content(
             model=self._model,
             contents=[self._to_wire(message) for message in history],
             config=types.GenerateContentConfig(
-                system_instruction=system, tools=gemini_tools
+                system_instruction=system, tools=self._gemini_tools(tools)
             ),
         )
 
@@ -48,6 +60,51 @@ class GeminiClient(LLMClient):
         # verbatim instead of being rebuilt from our simplified ToolCall.
         provider_raw = response.candidates[0].content if response.candidates else None
         return LLMResponse(text=text, tool_calls=tool_calls, provider_raw=provider_raw)
+
+    async def generate_stream(
+        self, system: str, tools: list[dict], history: list[Message]
+    ) -> AsyncIterator[StreamEvent]:
+        stream = await self._client.aio.models.generate_content_stream(
+            model=self._model,
+            contents=[self._to_wire(message) for message in history],
+            config=types.GenerateContentConfig(
+                system_instruction=system, tools=self._gemini_tools(tools)
+            ),
+        )
+
+        text_chunks: list[str] = []
+        function_call_parts: list[types.Part] = []
+
+        async for chunk in stream:
+            if chunk.text:
+                text_chunks.append(chunk.text)
+                yield TextDelta(chunk.text)
+            if chunk.candidates and chunk.candidates[0].content:
+                for part in chunk.candidates[0].content.parts or []:
+                    if part.function_call is not None:
+                        function_call_parts.append(part)
+
+        text = "".join(text_chunks)
+        tool_calls = [
+            ToolCall(
+                id=part.function_call.name,
+                name=part.function_call.name,
+                input=dict(part.function_call.args or {}),
+            )
+            for part in function_call_parts
+        ]
+
+        response_parts: list[types.Part] = []
+        if text:
+            response_parts.append(types.Part.from_text(text=text))
+        response_parts.extend(function_call_parts)
+        provider_raw = (
+            types.Content(role="model", parts=response_parts) if response_parts else None
+        )
+
+        yield StreamComplete(
+            LLMResponse(text=text, tool_calls=tool_calls, provider_raw=provider_raw)
+        )
 
     @staticmethod
     def _to_wire(message: Message) -> types.Content:
