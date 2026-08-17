@@ -11,3 +11,5 @@ servers:
     script: mcp_servers/gmail/server.py
   weather:
     script: mcp_servers/weather/server.py
+  learn:
+    script: mcp_servers/d2l-learn/server.py

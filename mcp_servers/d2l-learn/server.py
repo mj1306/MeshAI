@@ -198,7 +198,12 @@ def _cdp_eval_js(ws_url: str, js_code: str, timeout: float = 5.0) -> Any:
     return None
 
 
-@mcp.tool(description="Open Waterloo LEARN (D2L) in Chrome or switch to an existing Waterloo LEARN tab.")
+@mcp.tool(
+    description=(
+        "Open Waterloo LEARN (D2L / Waterloo's course portal) in Chrome or switch to an existing "
+        "Waterloo LEARN tab. Use whenever the user asks to open Learn, Waterloo Learn, D2L, or navigate to a course."
+    )
+)
 def open_waterloo_learn(course_name: str | None = None) -> str:
     """
     Open Waterloo LEARN in Chrome or switch to an existing Waterloo LEARN tab.
@@ -248,7 +253,12 @@ def open_waterloo_learn(course_name: str | None = None) -> str:
     return "Failed to open Waterloo LEARN tab."
 
 
-@mcp.tool(description="Check login status and active page info on Waterloo LEARN.")
+@mcp.tool(
+    description=(
+        "Check login status and active page/course info on Waterloo LEARN (D2L). "
+        "Use to verify if Learn is open and authenticated."
+    )
+)
 def get_learn_status() -> str:
     """
     Check if Waterloo LEARN is currently open in Chrome, whether the user is logged in,
@@ -312,7 +322,12 @@ def get_learn_status() -> str:
         return f"Error reading Waterloo LEARN status: {e}"
 
 
-@mcp.tool(description="List enrolled courses visible on Waterloo LEARN.")
+@mcp.tool(
+    description=(
+        "List enrolled courses or classes visible on Waterloo LEARN (D2L). "
+        "Use when the user asks what classes or courses they are enrolled in or taking on Learn."
+    )
+)
 def get_learn_courses() -> str:
     """
     Read the list of enrolled courses displayed on the Waterloo LEARN homepage or course selector.
@@ -360,7 +375,12 @@ def get_learn_courses() -> str:
         return f"Error retrieving courses: {e}"
 
 
-@mcp.tool(description="Read recent announcements from Waterloo LEARN or the current course.")
+@mcp.tool(
+    description=(
+        "Read recent announcements or news from Waterloo LEARN (D2L) or the active course. "
+        "Use when the user asks for announcements, news, or updates on Learn."
+    )
+)
 def get_learn_announcements(limit: int = 5) -> str:
     """
     Read recent announcements from the Waterloo LEARN homepage or active course news feed.
@@ -426,7 +446,12 @@ def get_learn_announcements(limit: int = 5) -> str:
         return f"Error retrieving announcements: {e}"
 
 
-@mcp.tool(description="Read upcoming deadlines or calendar events from Waterloo LEARN.")
+@mcp.tool(
+    description=(
+        "Read upcoming deadlines, assignments, due dates, quizzes, or calendar events from Waterloo LEARN (D2L). "
+        "Use when the user asks about deadlines, due dates, upcoming work, assignments, or schedule on Learn."
+    )
+)
 def get_learn_deadlines(limit: int = 5) -> str:
     """
     Read upcoming assignments, quizzes, and deadlines from the Waterloo LEARN calendar or Work To Do widget.
