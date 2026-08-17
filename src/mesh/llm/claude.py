@@ -1,8 +1,38 @@
-import anthropic
+from typing import AsyncIterator
 
-from mesh.llm.base import LLMClient, LLMResponse, Message, ToolCall
+import anthropic
+import httpx
+
+from mesh.llm.base import (
+    LLMClient,
+    LLMResponse,
+    Message,
+    StreamComplete,
+    StreamEvent,
+    TextDelta,
+    ToolCall,
+)
+from mesh.logging import get_logger
+
+logger = get_logger(__name__)
 
 _WEB_SEARCH_TOOL_TYPE = "web_search_20250305"
+
+
+async def _log_request(request: httpx.Request) -> None:
+    logger.info(
+        "anthropic_http_request",
+        method=request.method,
+        retry_count=int(request.headers.get("x-stainless-retry-count", "0")),
+    )
+
+
+async def _log_response(response: httpx.Response) -> None:
+    logger.info(
+        "anthropic_http_response",
+        status_code=response.status_code,
+        retry_count=int(response.request.headers.get("x-stainless-retry-count", "0")),
+    )
 
 
 class ClaudeClient(LLMClient):
@@ -14,15 +44,16 @@ class ClaudeClient(LLMClient):
         web_search_enabled: bool = True,
         web_search_max_uses: int = 5,
     ) -> None:
-        self._client = anthropic.AsyncAnthropic(api_key=api_key)
+        http_client = httpx.AsyncClient(
+            event_hooks={"request": [_log_request], "response": [_log_response]}
+        )
+        self._client = anthropic.AsyncAnthropic(api_key=api_key, http_client=http_client)
         self._model = model
         self._max_tokens = max_tokens
         self._web_search_enabled = web_search_enabled
         self._web_search_max_uses = web_search_max_uses
 
-    async def generate(
-        self, system: str, tools: list[dict], history: list[Message]
-    ) -> LLMResponse:
+    def _all_tools(self, tools: list[dict]) -> list[dict]:
         all_tools = list(tools)
         if self._web_search_enabled:
             # Anthropic-executed server tool, not one of our own MCP tools -
@@ -35,25 +66,50 @@ class ClaudeClient(LLMClient):
                     "max_uses": self._web_search_max_uses,
                 }
             )
+        return all_tools
 
-        response = await self._client.messages.create(
-            model=self._model,
-            max_tokens=self._max_tokens,
-            system=system,
-            tools=all_tools,
-            messages=[self._to_wire(message) for message in history],
-        )
-        text = "".join(block.text for block in response.content if block.type == "text")
+    @staticmethod
+    def _to_response(content: list) -> LLMResponse:
+        text = "".join(block.text for block in content if block.type == "text")
         tool_calls = [
             ToolCall(id=block.id, name=block.name, input=block.input)
-            for block in response.content
+            for block in content
             if block.type == "tool_use"
         ]
         # Always carried through, not just when a search happened: any
         # assistant turn can contain server_tool_use/web_search_tool_result
         # blocks once the web search tool is offered, and those must be
         # replayed verbatim (encrypted_content and all) on the next turn.
-        return LLMResponse(text=text, tool_calls=tool_calls, provider_raw=response.content)
+        return LLMResponse(text=text, tool_calls=tool_calls, provider_raw=content)
+
+    async def generate(
+        self, system: str, tools: list[dict], history: list[Message]
+    ) -> LLMResponse:
+        response = await self._client.messages.create(
+            model=self._model,
+            max_tokens=self._max_tokens,
+            system=system,
+            tools=self._all_tools(tools),
+            messages=[self._to_wire(message) for message in history],
+        )
+        return self._to_response(response.content)
+
+    async def generate_stream(
+        self, system: str, tools: list[dict], history: list[Message]
+    ) -> AsyncIterator[StreamEvent]:
+        async with self._client.messages.stream(
+            model=self._model,
+            max_tokens=self._max_tokens,
+            system=system,
+            tools=self._all_tools(tools),
+            messages=[self._to_wire(message) for message in history],
+        ) as stream:
+            async for event in stream:
+                if event.type == "content_block_delta" and event.delta.type == "text_delta":
+                    yield TextDelta(event.delta.text)
+            message = await stream.get_final_message()
+
+        yield StreamComplete(self._to_response(message.content))
 
     @staticmethod
     def _to_wire(message: Message) -> dict:
