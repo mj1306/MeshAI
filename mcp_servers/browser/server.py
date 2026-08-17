@@ -16,6 +16,9 @@ _PLAY_YOUTUBE_VIDEO_DESCRIPTION = (
     "Search YouTube for a video matching the query and play it in Chrome."
 )
 
+_PLAY_YOUTUBE_MUSIC_DESCRIPTION = (
+    "Search Youtube music for a song/video matching the query and play it in Chrome."
+)
 APPLICATION_DIRS = [
     Path("/usr/share/applications"),
     Path.home() / ".local/share/applications",
@@ -93,6 +96,45 @@ def _resolve_youtube_video(query: str) -> tuple[str, str]:
         return entry["webpage_url"], entry["title"]
 
 
+def _resolve_youtube_music(query: str) -> tuple[str, str]:
+    options = {
+        "quiet": True,
+        "no_warnings": True,
+        "default_search": "ytsearch1",
+        "noplaylist": True,
+        "skip_download": True,
+    }
+    with yt_dlp.YoutubeDL(options) as ydl:
+        info = ydl.extract_info(query, download=False)
+        entry = info["entries"][0] if "entries" in info else info
+        return f"https://music.youtube.com/watch?v={entry['id']}", entry["title"]
+
+
+def _open_in_chrome(url: str) -> str | None:
+    system = platform.system()
+
+    if system == "Windows":
+        chrome_path = _find_chrome_path_windows()
+        if chrome_path is None:
+            return "Chrome is not installed on this machine."
+        launch_windows(chrome_path, args=[url])
+        return None
+    elif system == "Darwin":
+        chrome_darwin_path = _find_chrome_path_darwin()
+        if chrome_darwin_path is None:
+            return "Chrome is not installed on this machine."
+        if not launch_darwin(chrome_darwin_path, args=[url]):
+            return "open is not available on this system."
+        return None
+    else:
+        chrome_id = _find_chrome_desktop_id()
+        if chrome_id is None:
+            return "Chrome is not installed on this machine."
+        if not launch_linux(chrome_id, args=[url]):
+            return "gtk-launch is not available on this system."
+        return None
+
+
 @mcp.tool(description=_PLAY_YOUTUBE_VIDEO_DESCRIPTION)
 def play_youtube_video(query: str) -> str:
     """
@@ -104,39 +146,41 @@ def play_youtube_video(query: str) -> str:
     Returns:
         - Success / error status message (str)
     """
-    system = platform.system()
-
-    if system == "Windows":
-        chrome_path = _find_chrome_path_windows()
-        if chrome_path is None:
-            return "Chrome is not installed on this machine."
-    elif system == "Darwin":
-        chrome_darwin_path = _find_chrome_path_darwin()
-        if chrome_darwin_path is None:
-            return "Chrome is not installed on this machine."
-    else:
-        chrome_id = _find_chrome_desktop_id()
-        if chrome_id is None:
-            return "Chrome is not installed on this machine."
-
     try:
         url, title = _resolve_youtube_video(query)
     except Exception:
         return f"Could not find a YouTube video matching '{query}'."
 
-    if system == "Windows":
-        launch_windows(chrome_path, args=[url])
-        return f"Playing '{title}' on YouTube in Chrome."
-    elif system == "Darwin":
-        if not launch_darwin(chrome_darwin_path, args=[url]):
-            return "open is not available on this system."
-        return f"Playing '{title}' on YouTube in Chrome."
-
-    if not launch_linux(chrome_id, args=[url]):
-        return "gtk-launch is not available on this system."
+    err = _open_in_chrome(url)
+    if err:
+        return err
 
     return f"Playing '{title}' on YouTube in Chrome."
 
 
+@mcp.tool(description=_PLAY_YOUTUBE_MUSIC_DESCRIPTION)
+def play_youtube_music(query: str) -> str:
+    """
+    Search YouTube Music for a song/video matching the query and play it in Chrome.
+
+    Args:
+        - query (str): what to search for (e.g. "never gonna give you up").
+
+    Returns:
+        - Success / error status message (str)
+    """
+    try:
+        url, title = _resolve_youtube_music(query)
+    except Exception:
+        return f"Could not find YouTube Music matching '{query}'."
+
+    err = _open_in_chrome(url)
+    if err:
+        return err
+
+    return f"Playing '{title}' on YouTube Music in Chrome."
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
+
