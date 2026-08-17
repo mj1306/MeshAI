@@ -8,8 +8,10 @@ from mcp.server.mcpserver import MCPServer
 mcp = MCPServer("weather")
 
 _GET_WEATHER_DESCRIPTION = (
-    "Get the current weather for a location by name (city, or city plus "
-    "region/country if the name is ambiguous)."
+    "Get the current weather. Pass a location if the user named one. If "
+    "they didn't (e.g. just \"what's the weather\"), leave location empty "
+    "- it resolves to the user's current location automatically. Do not "
+    "ask the user which city they mean unless location detection fails."
 )
 
 # WMO weather interpretation codes, as used by Open-Meteo.
@@ -45,6 +47,27 @@ _WEATHER_CODES = {
 }
 
 
+def _detect_current_location() -> tuple[float, float, str] | None:
+    try:
+        response = httpx.get("https://ipinfo.io/json", timeout=5)
+        response.raise_for_status()
+    except httpx.HTTPError:
+        return None
+
+    data = response.json()
+    loc = data.get("loc")
+    if not loc or "," not in loc:
+        return None
+    try:
+        lat_str, lon_str = loc.split(",")
+        latitude, longitude = float(lat_str), float(lon_str)
+    except ValueError:
+        return None
+
+    label = ", ".join(part for part in (data.get("city"), data.get("region")) if part)
+    return latitude, longitude, label or "your current location"
+
+
 def _geocode(location: str) -> tuple[float, float, str] | None:
     response = httpx.get(
         "https://geocoding-api.open-meteo.com/v1/search",
@@ -65,23 +88,30 @@ def _geocode(location: str) -> tuple[float, float, str] | None:
 
 
 @mcp.tool(description=_GET_WEATHER_DESCRIPTION)
-def get_weather(location: str) -> str:
+def get_weather(location: str = "") -> str:
     """
-    Get the current weather for a location by name.
+    Get the current weather for a location by name, or the user's
+    current location if none is given.
 
     Args:
         - location (str): city name, optionally with region/country if
-          ambiguous (e.g. "Waterloo, Canada" vs "Waterloo, Iowa").
+          ambiguous (e.g. "Waterloo, Canada" vs "Waterloo, Iowa"). Leave
+          empty to use the user's current (IP-detected) location.
 
     Returns:
         - A short natural-language weather summary, or an error message.
     """
-    try:
-        geocoded = _geocode(location)
-    except httpx.HTTPError:
-        return "Could not reach the weather service."
-    if geocoded is None:
-        return f"Could not find a location matching '{location}'."
+    if location.strip():
+        try:
+            geocoded = _geocode(location)
+        except httpx.HTTPError:
+            return "Could not reach the weather service."
+        if geocoded is None:
+            return f"Could not find a location matching '{location}'."
+    else:
+        geocoded = _detect_current_location()
+        if geocoded is None:
+            return "Could not detect your current location. Please specify a city."
     latitude, longitude, label = geocoded
 
     try:
