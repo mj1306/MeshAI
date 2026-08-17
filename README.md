@@ -39,16 +39,23 @@ Voice-activated automation assistant. Push-to-talk in the terminal, speech goes 
    curl -L -o models/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
    ```
 
-5. Run it:
+5. Download the wake-word and voice-activity-detection model files into `models/openwakeword/` (skip this if you set `WAKE_WORD_ENABLED=false` in `.env`):
+
+   ```
+   uv run python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'], target_directory='models/openwakeword')"
+   ```
+
+6. Run it:
 
    ```
    uv run python -m mesh
    ```
 
-Press Enter to start recording, speak, press Enter again to stop. Ctrl+C to quit.
+Say the wake word ("Hey Jarvis" by default), press Enter, or click the Mesh widget to start recording - it stops automatically once you finish talking. Ctrl+C to quit.
 
 ## Notes
 
 - First run downloads the faster-whisper STT model automatically (no action needed).
 - GPU acceleration (STT + TTS) is used automatically on Windows if an NVIDIA GPU and CUDA runtime are available, falling back to CPU otherwise.
 - Optional integrations (Spotify, Gmail, weather, web search) are configured entirely through `.env` — nothing to install unless you want them.
+- The wake word is currently "Hey Jarvis" - a pretrained placeholder that ships with zero setup, not custom-trained branding. Swappable later via `WAKE_WORD_NAME` in `.env` once a custom model exists.
