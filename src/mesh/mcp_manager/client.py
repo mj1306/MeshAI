@@ -1,6 +1,6 @@
+import asyncio
 import os
 import sys
-from contextlib import AsyncExitStack
 from pathlib import Path
 
 import yaml
@@ -38,50 +38,80 @@ def _server_environment() -> dict[str, str]:
 
 
 class MCPManager:
-    def __init__(self, 
+    def __init__(self,
                  config_path: Path = DEFAULT_CONFIG_PATH) -> None:
-        
+
         self._config_path = config_path
-        self._exit_stack = AsyncExitStack()
         self._sessions_by_tool: dict[str, ClientSession] = {}
         self.tool_schemas: list[dict] = []
+        self._server_tasks: list[asyncio.Task] = []
+        self._shutdown = asyncio.Event()
 
-    async def __aenter__(self) -> "MCPManager":
-        config = yaml.safe_load(self._config_path.read_text())
-        for server_name, server_conf in config.get("servers", {}).items():
+    async def _run_server(
+        self,
+        server_name: str,
+        server_conf: dict,
+        ready: asyncio.Event,
+        errors: dict[str, BaseException],
+    ) -> None:
+        try:
             script_path = REPO_ROOT / server_conf["script"]
             params = StdioServerParameters(
                 command=sys.executable,
                 args=[str(script_path)],
                 env=_server_environment(),
             )
-            read, write = await self._exit_stack.enter_async_context(
-                stdio_client(params)
-            )
-            session = await self._exit_stack.enter_async_context(
-                ClientSession(read, write)
-            )
-            await session.initialize()
+            async with stdio_client(params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
 
-            tools = await session.list_tools()
-            for tool in tools.tools:
-                self._sessions_by_tool[tool.name] = session
-                self.tool_schemas.append(
-                    {
-                        "name": tool.name,
-                        "description": tool.description or "",
-                        "input_schema": tool.input_schema,
-                    }
-                )
-            logger.info(
-                "mcp_server_connected",
-                server=server_name,
-                tools=[t.name for t in tools.tools],
+                    tools = await session.list_tools()
+                    for tool in tools.tools:
+                        self._sessions_by_tool[tool.name] = session
+                        self.tool_schemas.append(
+                            {
+                                "name": tool.name,
+                                "description": tool.description or "",
+                                "input_schema": tool.input_schema,
+                            }
+                        )
+                    logger.info(
+                        "mcp_server_connected",
+                        server=server_name,
+                        tools=[t.name for t in tools.tools],
+                    )
+                    ready.set()
+                    await self._shutdown.wait()
+        except Exception as exc:
+            errors[server_name] = exc
+            ready.set()
+            raise
+
+    async def __aenter__(self) -> "MCPManager":
+        config = yaml.safe_load(self._config_path.read_text())
+        ready_events: dict[str, asyncio.Event] = {}
+        errors: dict[str, BaseException] = {}
+        for server_name, server_conf in config.get("servers", {}).items():
+            ready = asyncio.Event()
+            ready_events[server_name] = ready
+            task = asyncio.create_task(
+                self._run_server(server_name, server_conf, ready, errors)
             )
+            self._server_tasks.append(task)
+
+        await asyncio.gather(*(event.wait() for event in ready_events.values()))
+
+        if errors:
+            await self.__aexit__(None, None, None)
+            raise next(iter(errors.values()))
         return self
 
     async def __aexit__(self, *exc_info) -> None:
-        await self._exit_stack.aclose()
+        self._shutdown.set()
+        results = await asyncio.gather(*self._server_tasks, return_exceptions=True)
+        for result in results:
+            if isinstance(result, Exception):
+                logger.warning("mcp_server_shutdown_error", error=str(result))
 
     async def call_tool(self, name: str, arguments: dict) -> str:
         session = self._sessions_by_tool.get(name)
