@@ -15,12 +15,16 @@ dependencies = [
     "kokoro-onnx>=0.5.0",
     "yt-dlp>=2026.7.4",
     "httpx>=0.28.1",
-    "nvidia-cublas-cu12>=12.9.2.10",
-    "nvidia-cudnn-cu12>=9.24.0.43",
-    "onnxruntime-gpu==1.20.2",
-    "nvidia-cuda-runtime-cu12>=12.9.79",
-    "nvidia-cufft-cu12>=11.4.1.4",
+    "nvidia-cublas-cu12>=12.9.2.10; sys_platform != 'darwin'",
+    "nvidia-cudnn-cu12>=9.24.0.43; sys_platform != 'darwin'",
+    "onnxruntime-gpu==1.20.2; sys_platform != 'darwin'",
+    "onnxruntime>=1.20.0; sys_platform == 'darwin'",
+    "nvidia-cuda-runtime-cu12>=12.9.79; sys_platform != 'darwin'",
+    "nvidia-cufft-cu12>=11.4.1.4; sys_platform != 'darwin'",
     "google-genai>=2.18.1",
+    "fastapi>=0.141.1",
+    "uvicorn[standard]>=0.52.3",
+    "openwakeword>=0.4.0",
 ]
 
 [build-system]
