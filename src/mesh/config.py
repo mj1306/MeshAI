@@ -35,6 +35,16 @@ class Settings(BaseSettings):
     # Gmail account matches - catches a mis-picked account during login or
     # a successful auth-code injection despite the state/PKCE defenses.
     gmail_expected_address: str | None = None
+    hud_server_enabled: bool = True
+    hud_server_host: str = "127.0.0.1"
+    hud_server_port: int = 8765
+    wake_word_enabled: bool = True
+    wake_word_model_dir: Path = REPO_ROOT / "models" / "openwakeword"
+    wake_word_name: str = "hey_jarvis_v0.1"
+    wake_word_threshold: float = 0.5
+    vad_threshold: float = 0.5
+    vad_silence_duration_s: float = 1.2
+    conversation_speech_timeout_s: float = 8.0
 
 
 settings = Settings()

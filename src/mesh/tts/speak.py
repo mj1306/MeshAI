@@ -13,7 +13,7 @@ logger = get_logger(__name__)
 
 configure_cuda_dll_search_path()
 
-_PREFERRED_PROVIDERS = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+_PREFERRED_PROVIDERS = ["CUDAExecutionProvider", "CoreMLExecutionProvider", "CPUExecutionProvider"]
 
 def _prepare_for_speech(text: str) -> str:
     """
