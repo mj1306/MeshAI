@@ -9,6 +9,9 @@ import yt_dlp
 from mcp.server.mcpserver import MCPServer
 
 from mcp_servers._shared.launch import launch_darwin, launch_linux, launch_windows
+from mesh.logging import configure_subprocess_logging
+
+configure_subprocess_logging("browser")
 
 mcp = MCPServer("browser")
 

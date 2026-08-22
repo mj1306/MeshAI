@@ -5,6 +5,10 @@ Weather MCP Entry
 import httpx
 from mcp.server.mcpserver import MCPServer
 
+from mesh.logging import configure_subprocess_logging
+
+configure_subprocess_logging("weather")
+
 mcp = MCPServer("weather")
 
 _GET_WEATHER_DESCRIPTION = (
