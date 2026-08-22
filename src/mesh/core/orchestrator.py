@@ -3,10 +3,12 @@ import re
 import threading
 import time
 import uuid
+from datetime import datetime
 
 import structlog
 from openwakeword.vad import VAD
 
+from mesh.audio.chimes import play_listening_chime, play_thinking_chime
 from mesh.audio.recorder import record_until_signal, wait_for_start
 from mesh.audio.wake_word import WakeWordDetector
 from mesh.config import settings
@@ -47,7 +49,55 @@ SYSTEM_PROMPT = (
 )
 
 
+def _system_prompt_with_date() -> str:
+    now = datetime.now().astimezone()
+    return SYSTEM_PROMPT + f"\n\nCurrent date and time: {now.strftime('%A, %B %d, %Y, %I:%M %p (UTC%z)')}"
+
+
 _SPEECH_QUEUE_DONE = object()
+
+_GREETING_KICKOFF_MESSAGE = (
+    "[The app just started up - this isn't something you said, it's a "
+    "system trigger telling Mesh to greet you. Greet the user warmly and "
+    "naturally in one or two sentences, as an assistant that's just come "
+    "online and is ready to help. Don't mention that this is a system "
+    "trigger.]"
+)
+
+
+async def _greet_user(llm: LLMClient, speaker: Speaker, history: list[Message]) -> None:
+    kickoff = Message(role="user", text=_GREETING_KICKOFF_MESSAGE)
+    system_prompt = _system_prompt_with_date()
+
+    chunker = SentenceChunker()
+    final_response = None
+    speech_queue: "asyncio.Queue[str | object]" = asyncio.Queue()
+    speaker_task = asyncio.create_task(_drain_speech_queue(speaker, speech_queue))
+    try:
+        async for event in llm.generate_stream(system_prompt, [], [kickoff]):
+            if isinstance(event, TextDelta):
+                for sentence in chunker.feed(event.text):
+                    speech_queue.put_nowait(sentence)
+            elif isinstance(event, StreamComplete):
+                final_response = event.response
+
+        tail = chunker.flush()
+        if tail:
+            speech_queue.put_nowait(tail)
+        if final_response and final_response.text:
+            await broadcast_state("speaking", final_response.text)
+    finally:
+        speech_queue.put_nowait(_SPEECH_QUEUE_DONE)
+        await speaker_task
+
+    if final_response and final_response.text:
+        print(f"Mesh: {final_response.text}")
+        logger.info("greeting_complete", response=final_response.text)
+        history.append(kickoff)
+        history.append(Message(role="assistant", text=final_response.text))
+
+    await broadcast_state("idle")
+
 
 _END_CONVERSATION_TOOL = {
     "name": "end_conversation",
@@ -127,6 +177,7 @@ async def run_one_turn(
             "Still listening..." if skip_trigger
             else "Recording... it'll stop automatically once you finish talking."
         )
+        await asyncio.to_thread(play_listening_chime)
         audio_path = await asyncio.to_thread(
             record_until_signal,
             listen_signal,
@@ -150,6 +201,7 @@ async def run_one_turn(
             return False
         print(f"You said: {transcript}")
         await broadcast_state("thinking", transcript)
+        asyncio.create_task(asyncio.to_thread(play_thinking_chime))
 
         history.append(Message(role="user", text=transcript))
 
@@ -161,6 +213,7 @@ async def run_one_turn(
         speech_queue: "asyncio.Queue[str | object]" = asyncio.Queue()
         speaker_task = asyncio.create_task(_drain_speech_queue(speaker, speech_queue))
         tts_start = time.perf_counter()
+        system_prompt = _system_prompt_with_date()
 
         try:
             while True:
@@ -169,7 +222,7 @@ async def run_one_turn(
                 final_response = None
 
                 async for event in llm.generate_stream(
-                    SYSTEM_PROMPT, tool_schemas, history
+                    system_prompt, tool_schemas, history
                 ):
                     if isinstance(event, TextDelta):
                         for sentence in chunker.feed(event.text):
@@ -288,6 +341,7 @@ async def main() -> None:
         async with MCPManager() as mcp:
             logger.info("mesh_ready", tools=[t["name"] for t in mcp.tool_schemas])
             print("Mesh is ready. Ctrl+C to quit.")
+            await _greet_user(llm, speaker, history)
             conversation_active = False
             while True:
                 try:
