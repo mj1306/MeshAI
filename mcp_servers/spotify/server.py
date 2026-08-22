@@ -18,8 +18,9 @@ from mcp.server.mcpserver import MCPServer
 
 from mcp_servers._shared.launch import launch_linux, launch_windows
 from mesh.config import settings
-from mesh.logging import get_logger
+from mesh.logging import configure_subprocess_logging, get_logger
 
+configure_subprocess_logging("spotify")
 logger = get_logger(__name__)
 
 mcp = MCPServer("spotify")
@@ -203,8 +204,13 @@ def _run_oauth_flow() -> dict | None:
         }
     )
     logger.info("spotify_oauth_flow_started")
-    if not webbrowser.open(auth_url):
-        print(f"Open this URL to log into Spotify: {auth_url}")
+    try:
+        opened = webbrowser.open(auth_url)
+    except OSError as exc:
+        logger.warning("spotify_browser_open_failed", error=str(exc))
+        opened = False
+    if not opened:
+        logger.warning("spotify_oauth_manual_url", url=auth_url)
 
     server.timeout = 5
     deadline = time.time() + OAUTH_CALLBACK_TIMEOUT_SECONDS
