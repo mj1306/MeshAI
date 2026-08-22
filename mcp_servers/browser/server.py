@@ -4,6 +4,7 @@ Browser MCP Entry
 
 import platform
 from pathlib import Path
+from urllib.parse import urlparse
 
 import yt_dlp
 from mcp.server.mcpserver import MCPServer
@@ -17,6 +18,11 @@ mcp = MCPServer("browser")
 
 _PLAY_YOUTUBE_VIDEO_DESCRIPTION = (
     "Search YouTube for a video matching the query and play it in Chrome."
+)
+_OPEN_URL_DESCRIPTION = (
+    "Open a specific web page in Chrome. Use this to show the user a page "
+    "you already have the exact URL for (e.g. a result from web search), "
+    "not to search - pass the literal http(s) URL, never a search query."
 )
 
 _PLAY_YOUTUBE_MUSIC_DESCRIPTION = (
@@ -52,7 +58,7 @@ CHROME_DARWIN_CANDIDATES = [
 
 def _find_chrome_desktop_id() -> str | None:
     for app_dir in APPLICATION_DIRS:
-        if not app_dir.is_dir(): 
+        if not app_dir.is_dir():
             continue
         for candidate in CHROME_DESKTOP_ID_CANDIDATES:
             if (app_dir / f"{candidate}.desktop").exists():
@@ -83,6 +89,11 @@ def _find_chrome_path_darwin() -> Path | None:
             if candidate_path.exists():
                 return candidate_path
     return None
+
+
+def _is_http_url(url: str) -> bool:
+    parsed = urlparse(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
 def _resolve_youtube_video(query: str) -> tuple[str, str]:
@@ -184,6 +195,25 @@ def play_youtube_music(query: str) -> str:
     return f"Playing '{title}' on YouTube Music in Chrome."
 
 
+@mcp.tool(description=_OPEN_URL_DESCRIPTION)
+def open_url(url: str) -> str:
+    """
+    Open a specific web page in Chrome.
+
+    Args:
+        - url (str): the exact http(s) URL to open (not a search query).
+
+    Returns:
+        - Success / error status message (str)
+    """
+    if not _is_http_url(url):
+        return "That's not a valid http(s) URL."
+
+    error = _open_in_chrome(url)
+    if error:
+        return error
+    return f"Opened {url} in Chrome."
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
-
