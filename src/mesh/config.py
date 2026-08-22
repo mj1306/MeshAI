@@ -27,14 +27,17 @@ class Settings(BaseSettings):
     spotify_client_secret: str | None = None
     spotify_redirect_uri: str = "http://127.0.0.1:8888/callback"
     spotify_token_path: Path = REPO_ROOT / ".spotify_token.json"
-    gmail_client_id: str | None = None
-    gmail_client_secret: str | None = None
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
     gmail_redirect_uri: str = "http://127.0.0.1:8889/callback"
     gmail_token_path: Path = REPO_ROOT / ".gmail_token.json"
     # Optional: if set, draft_email refuses to act unless the authorized
     # Gmail account matches - catches a mis-picked account during login or
     # a successful auth-code injection despite the state/PKCE defenses.
     gmail_expected_address: str | None = None
+    calendar_redirect_uri: str = "http://127.0.0.1:8890/callback"
+    calendar_token_path: Path = REPO_ROOT / ".calendar_token.json"
+    calendar_expected_address: str | None = None
     hud_server_enabled: bool = True
     hud_server_host: str = "127.0.0.1"
     hud_server_port: int = 8765
