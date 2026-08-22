@@ -17,39 +17,41 @@ Voice-activated automation assistant. Push-to-talk in the terminal, speech goes 
 
    Restart your terminal afterward so `uv` is on PATH.
 
-2. Clone the repo and install dependencies:
+2. Clone the repo, then run the setup script — installs dependencies and downloads every model file Mesh needs by default (Kokoro TTS, wake-word/VAD). Safe to re-run; it skips anything already done.
 
    ```
-   uv sync
+   ./setup.sh
    ```
 
-3. Copy the env template and fill in your API key:
+3. Edit `.env` (created for you by `setup.sh` from `.env.example`) and set at least `ANTHROPIC_API_KEY`. See `.env.example` for every other setting (Spotify, Gmail, Calendar, Gemini, TTS voice, etc.) — all optional.
 
-   ```
-   cp .env.example .env
-   ```
-
-   At minimum, set `ANTHROPIC_API_KEY`. See `.env.example` for every other setting (Spotify, Gmail, Gemini, TTS voice, etc.) — all optional.
-
-4. Download the Kokoro TTS model files into `models/kokoro/`:
-
-   ```
-   mkdir -p models/kokoro
-   curl -L -o models/kokoro/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
-   curl -L -o models/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
-   ```
-
-5. Download the wake-word and voice-activity-detection model files into `models/openwakeword/` (skip this if you set `WAKE_WORD_ENABLED=false` in `.env`):
-
-   ```
-   uv run python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'], target_directory='models/openwakeword')"
-   ```
-
-6. Run it:
+4. Run it:
 
    ```
    uv run python -m mesh
    ```
+
+   or, to also start the HUD widget:
+
+   ```
+   ./start.sh
+   ```
+
+<details>
+<summary>Doing it manually instead of <code>setup.sh</code></summary>
+
+```
+uv sync
+cp .env.example .env
+mkdir -p models/kokoro
+curl -L -o models/kokoro/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+curl -L -o models/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+uv run python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'], target_directory='models/openwakeword')"
+```
+
+The wake-word/VAD download can be skipped if you set `WAKE_WORD_ENABLED=false` in `.env`.
+
+</details>
 
 Say the wake word ("Hey Jarvis" by default), press Enter, or click the Mesh widget to start recording - it stops automatically once you finish talking. Ctrl+C to quit.
 
