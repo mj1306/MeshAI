@@ -64,7 +64,5 @@ $RECYCLE.BIN/
 *.swp
 *.swo
 
-# ADMIN LEVEL (This is just stuff I made that don't need to be commtited)
-
-spec.md
-WINDOWS_IMPLEMENT.md
+# ADMIN (personal md files)
+*.local.md
