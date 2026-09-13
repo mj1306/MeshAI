@@ -44,6 +44,9 @@ class MCPManager:
         self._config_path = config_path
         self._sessions_by_tool: dict[str, ClientSession] = {}
         self.tool_schemas: list[dict] = []
+        # server name -> the tool names it advertised, filled in as each
+        # server finishes its handshake.
+        self.connected_servers: dict[str, list[str]] = {}
         self._server_tasks: list[asyncio.Task] = []
         self._shutdown = asyncio.Event()
 
@@ -75,10 +78,11 @@ class MCPManager:
                                 "input_schema": tool.input_schema,
                             }
                         )
+                    self.connected_servers[server_name] = [t.name for t in tools.tools]
                     logger.info(
                         "mcp_server_connected",
                         server=server_name,
-                        tools=[t.name for t in tools.tools],
+                        tools=self.connected_servers[server_name],
                     )
                     ready.set()
                     await self._shutdown.wait()
@@ -104,7 +108,7 @@ class MCPManager:
         if errors:
             await self.__aexit__(None, None, None)
             raise next(iter(errors.values()))
-        return self
+        return self # add 
 
     async def __aexit__(self, *exc_info) -> None:
         self._shutdown.set()

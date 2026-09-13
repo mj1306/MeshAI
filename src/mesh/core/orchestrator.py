@@ -1,5 +1,6 @@
 import asyncio
 import re
+import sys
 import threading
 import time
 import uuid
@@ -306,10 +307,14 @@ async def main() -> None:
 
     def _terminal_trigger_loop() -> None:
         while True:
-            input()
+            try:
+                input()
+            except EOFError:
+                return
             listen_signal.set()
 
-    threading.Thread(target=_terminal_trigger_loop, daemon=True).start()
+    if sys.stdin is not None and sys.stdin.isatty():
+        threading.Thread(target=_terminal_trigger_loop, daemon=True).start()
 
     vad = None
     wake_word = None
@@ -341,7 +346,10 @@ async def main() -> None:
         async with MCPManager() as mcp:
             logger.info("mesh_ready", tools=[t["name"] for t in mcp.tool_schemas])
             print("Mesh is ready. Ctrl+C to quit.")
-            await _greet_user(llm, speaker, history)
+            try:
+                await _greet_user(llm, speaker, history)
+            except Exception as exc:
+                logger.warning("greeting_failed", error=str(exc))
             conversation_active = False
             while True:
                 try:
