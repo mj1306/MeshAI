@@ -1,4 +1,8 @@
+import queue
 import re
+import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -70,11 +74,64 @@ class Speaker:
         self._speed = speed
         self._volume = volume
 
+        # playback on its own thread so the next sentence synthesizes while this one plays
+        self._audio_queue: "queue.Queue[tuple[np.ndarray, int, str, int]]" = queue.Queue()
+        # bumped by stop(); anything queued under an older epoch gets dropped
+        self._epoch = 0
+        # called with each sentence as its audio starts (subtitles)
+        self.on_play: Callable[[str], None] | None = None
+        threading.Thread(target=self._playback_loop, daemon=True).start()
+
+    def _playback_loop(self) -> None:
+        while True:
+            audio, sample_rate, text, epoch = self._audio_queue.get()
+            if epoch != self._epoch:
+                self._audio_queue.task_done()
+                continue
+            logger.info("tts_playback_start")
+            if self.on_play is not None:
+                try:
+                    self.on_play(text)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("tts_on_play_failed", error=str(exc))
+            start = time.perf_counter()
+            sd.play(audio, sample_rate)
+            sd.wait()
+            logger.info(
+                "tts_playback_complete",
+                duration_ms=round((time.perf_counter() - start) * 1000),
+            )
+            self._audio_queue.task_done()
+
     def speak(self, text: str) -> None:
+        epoch = self._epoch
+        logger.info("tts_synthesis_start", chars=len(text))
+        start = time.perf_counter()
         audio, sample_rate = self._kokoro.create(
             _prepare_for_speech(text), voice=self._voice, speed=self._speed, lang="en-us"
         )
+        logger.info(
+            "tts_synthesis_complete",
+            duration_ms=round((time.perf_counter() - start) * 1000),
+        )
+        if epoch != self._epoch:
+            return  # stopped mid-synthesis
         if self._volume != 1.0:
             audio = np.clip(audio * self._volume, -1.0, 1.0)
-        sd.play(audio, sample_rate)
-        sd.wait()
+        self._audio_queue.put((audio, sample_rate, text, epoch))
+
+    def stop(self) -> None:
+        """Stop playback and drop anything still queued."""
+        self._epoch += 1
+        while True:
+            try:
+                self._audio_queue.get_nowait()
+            except queue.Empty:
+                break
+            self._audio_queue.task_done()
+        sd.stop()
+        logger.info("tts_stopped")
+
+    def wait_until_done(self) -> None:
+        """Block until everything queued so far has finished playing."""
+        self._audio_queue.join()

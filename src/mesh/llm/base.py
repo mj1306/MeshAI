@@ -39,10 +39,20 @@ class Message:
 
 
 @dataclass
+class Usage:
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int = 0
+    cache_read_input_tokens: int = 0
+
+
+@dataclass
 class LLMResponse:
     text: str
     tool_calls: list[ToolCall]
     provider_raw: object | None = None
+    usage: Usage | None = None
+    model: str | None = None
 
 
 @dataclass
@@ -61,10 +71,10 @@ StreamEvent = TextDelta | StreamComplete
 class LLMClient(ABC):
     @abstractmethod
     async def generate(
-        self, system: str, tools: list[dict], history: list[Message]
+        self, system: str, tools: list[dict], history: list[Message], dynamic_context: str = ""
     ) -> LLMResponse: ...
 
     @abstractmethod
     def generate_stream(
-        self, system: str, tools: list[dict], history: list[Message]
+        self, system: str, tools: list[dict], history: list[Message], dynamic_context: str = ""
     ) -> AsyncIterator[StreamEvent]: ...
