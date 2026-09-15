@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/mj1306/MeshAI/compare/v0.2.0...v0.3.0) (2026-09-15)
+
+
+### Features
+
+* **documents:** add read_pdf ([adf3936](https://github.com/mj1306/MeshAI/commit/adf3936b17356af3e85676c3a968540c13ab1a48))
+* **mcp:** support third-party and remote MCP servers, skip them if they fail ([9d52c7e](https://github.com/mj1306/MeshAI/commit/9d52c7e602f4f840580c267a344fffb1118d0e77))
+* **mcp:** third-party servers + notes, documents and tv ([33e3677](https://github.com/mj1306/MeshAI/commit/33e367737266248b3b3792e23fc26875bd6727fe))
+* **notes:** add Obsidian notes server (list + read only for now) ([6663595](https://github.com/mj1306/MeshAI/commit/6663595b05e73607b1505c0f4b56afff4515c5d1))
+* **tv:** add Google Cast server to play and control stuff on the TV ([2f274f5](https://github.com/mj1306/MeshAI/commit/2f274f5aaeab6d7debc6af32a4bf36bf63fc002c))
+
 ## [0.2.0](https://github.com/mj1306/MeshAI/compare/v0.1.0...v0.2.0) (2026-09-01)
 
 
