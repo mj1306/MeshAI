@@ -38,6 +38,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libportaudio2
 
+      - name: Home folders the filesystem server is pointed at
+        # A bare Linux runner has none of them, and the server exits when
+        # every directory it's given is missing. macOS/Windows have them.
+        shell: bash
+        run: mkdir -p ~/Documents ~/Desktop ~/Downloads
+
       # Runners have no GPU: skip onnxruntime-gpu and the ~3GB of CUDA
       # wheels. kokoro-onnx already depends on the CPU onnxruntime build,
       # so that's what remains, and everything falls back to CPU cleanly.
@@ -127,6 +133,9 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y libportaudio2 alsa-utils
           sudo modprobe snd-aloop || echo "::warning::snd-aloop unavailable; audio streams will fail to open"
+
+      - name: Home folders the filesystem server is pointed at
+        run: mkdir -p ~/Documents ~/Desktop ~/Downloads
 
       - name: Install (CPU-only)
         run: |

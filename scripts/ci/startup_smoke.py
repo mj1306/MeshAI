@@ -34,6 +34,7 @@ CI_ENV = {
     "ANTHROPIC_API_KEY": "ci-dummy-key",  # greeting fails fast and predictably
     "HUD_SERVER_ENABLED": "true",
     "MCP_SKIP_REMOTE": "true",      # nobody here to complete a Google login
+    "HF_HUB_VERBOSITY": "error",    # the Whisper download nags about having no HF token
     "PYTHONUNBUFFERED": "1",
 }
 
@@ -45,6 +46,9 @@ REQUIRED_EVENTS = [
 ]
 
 ALLOWED_WARNINGS = {"greeting_failed"}
+# Third-party warnings that land in the log under their message text and
+# say nothing about Mesh: the HF Hub asking for a token on a runner.
+ALLOWED_WARNING_PREFIXES = ("Warning: You are sending unauthenticated requests to the HF Hub",)
 # Emitted after the greeting attempt; seeing either means startup ran
 # through to the conversation loop.
 GREETING_OUTCOMES = {"greeting_complete", "greeting_failed"}
@@ -127,7 +131,11 @@ def main() -> int:
                         greeting_done = True
                     if level == "error" or event == "turn_failed":
                         problems.append(f"{level}: {event} {rec.get('error', '')}".strip())
-                    elif level == "warning" and event not in ALLOWED_WARNINGS:
+                    elif (
+                        level == "warning"
+                        and event not in ALLOWED_WARNINGS
+                        and not event.startswith(ALLOWED_WARNING_PREFIXES)
+                    ):
                         problems.append(f"unexpected warning: {event} {rec.get('error', '')}".strip())
 
                 if proc.poll() is not None:
