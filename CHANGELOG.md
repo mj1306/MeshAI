@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/mj1306/MeshAI/compare/v0.3.0...v0.3.1) (2026-09-15)
+
+
+### Performance Improvements
+
+* **llm:** enable prompt caching on Claude, log TTFT and TTS timings ([#37](https://github.com/mj1306/MeshAI/issues/37)) ([88ba561](https://github.com/mj1306/MeshAI/commit/88ba5614dec56aec980579490e8c128006522d12))
+
 ## [0.3.0](https://github.com/mj1306/MeshAI/compare/v0.2.0...v0.3.0) (2026-09-15)
 
 
