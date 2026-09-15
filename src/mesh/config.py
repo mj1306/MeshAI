@@ -7,7 +7,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    # Anchored to the repo like every other path below, so .env is found
+    # regardless of the working directory a script is launched from.
+    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", env_file_encoding="utf-8")
 
     llm_provider: Literal["claude", "gemini"] = "gemini" # Default to gemini since it's free
     anthropic_api_key: str | None = None 
@@ -38,6 +40,18 @@ class Settings(BaseSettings):
     calendar_redirect_uri: str = "http://127.0.0.1:8890/callback"
     calendar_token_path: Path = REPO_ROOT / ".calendar_token.json"
     calendar_expected_address: str | None = None
+    
+    notes_vault_path: Path | None = None
+    # Friendly name of the Google Cast device to control (as it appears in
+    # the Google Home app, e.g. "SmartTV 4K FFM"). Leave unset to use the
+    # only device found on the network, which is enough for a single-TV
+    # setup; set it explicitly once there's more than one castable device.
+    tv_device_name: str | None = None
+    # Conversation history for the console's sidebar (voice and typed).
+    sessions_db_path: Path = REPO_ROOT / ".mesh_sessions.db"
+    # Skip remote (url:) MCP servers at startup. For CI, where nobody can
+    # complete an OAuth login; local servers still start and are checked.
+    mcp_skip_remote: bool = False
     hud_server_enabled: bool = True
     hud_server_host: str = "127.0.0.1"
     hud_server_port: int = 8765

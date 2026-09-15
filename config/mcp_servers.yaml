@@ -13,3 +13,46 @@ servers:
     script: mcp_servers/weather/server.py
   calendar:
     script: mcp_servers/calendar/server.py
+  # Google's managed Calendar MCP server - verified working end to end
+  # (login, transport, tool listing), but every tool call is gated behind
+  # the Google Workspace Developer Preview Program until the Cloud project
+  # is enrolled. Swap this entry in for the one above once approved.
+  # calendar:
+  #   url: https://calendarmcp.googleapis.com/mcp/v1
+  #   auth: google
+  #   confirm_tools: [create_event, update_event, delete_event, respond_to_event]
+  notes:
+    script: mcp_servers/notes/server.py
+    # Read-only for now. To re-enable writing, add back
+    # create_note, append_to_note, edit_note (or drop the allowlist).
+    tools: [list_notes, read_note, create_note, append_to_note, edit_note]
+  tv:
+    script: mcp_servers/tv/server.py
+  documents:
+    script: mcp_servers/documents/server.py
+  # The MCP project's own reference filesystem server (Node, via npx).
+  # It only ever sees the directories listed here - everything else on
+  # the machine is invisible to it. Missing directories are skipped with
+  # a warning, which is why both the plain and OneDrive-redirected
+  # variants are listed: Windows moves Desktop/Documents into OneDrive
+  # on some accounts and not others.
+  filesystem:
+    command: npx
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-filesystem"
+      - "~/Documents"
+      - "~/Desktop"
+      - "~/Downloads"
+      - "~/OneDrive/Documents"
+      - "~/OneDrive/Desktop"
+    # 14 tools upstream; only the ones that make sense spoken aloud, and
+    # read-only for now. To re-enable writing, add write_file,
+    # create_directory, move_file here and restore:
+    #   confirm_tools: [write_file, create_directory, move_file]
+    tools:
+      - list_allowed_directories
+      - list_directory
+      - search_files
+      - read_text_file
+      - get_file_info

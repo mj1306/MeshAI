@@ -25,6 +25,7 @@ dependencies = [
     "fastapi>=0.141.1",
     "uvicorn[standard]>=0.52.3",
     "openwakeword>=0.4.0",
+    "pypdf>=5.0",
     "pychromecast>=14.0",
 ]
 

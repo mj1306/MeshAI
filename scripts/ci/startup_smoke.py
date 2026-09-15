@@ -33,6 +33,7 @@ CI_ENV = {
     "LLM_PROVIDER": "claude",
     "ANTHROPIC_API_KEY": "ci-dummy-key",  # greeting fails fast and predictably
     "HUD_SERVER_ENABLED": "true",
+    "MCP_SKIP_REMOTE": "true",      # nobody here to complete a Google login
     "PYTHONUNBUFFERED": "1",
 }
 
@@ -42,7 +43,7 @@ REQUIRED_EVENTS = [
     "hud_server_started",
     "mesh_ready",
 ]
-# The one warning startup is expected to produce under CI conditions.
+
 ALLOWED_WARNINGS = {"greeting_failed"}
 # Emitted after the greeting attempt; seeing either means startup ran
 # through to the conversation loop.
@@ -101,6 +102,7 @@ def main() -> int:
 
         seen: set[str] = set()
         connected: set[str] = set()
+        skipped: set[str] = set()
         problems: list[str] = []
         deadline = time.monotonic() + args.timeout
         started = time.monotonic()
@@ -114,6 +116,10 @@ def main() -> int:
                     level = rec.get("level", "info")
                     if event == "mcp_server_connected":
                         connected.add(rec.get("server", "?"))
+                    elif event == "mcp_server_skipped":
+                        skipped.add(rec.get("server", "?"))
+                    elif event == "mcp_server_unavailable":
+                        problems.append(f"remote server failed to connect: {rec.get('server')} - {rec.get('error', '')}")
                     if event in REQUIRED_EVENTS and event not in seen:
                         seen.add(event)
                         print(f"  {time.monotonic() - started:5.1f}s  {event}")
@@ -138,7 +144,7 @@ def main() -> int:
         problems.append("traceback on stderr (see tail below)")
 
     missing_events = [e for e in REQUIRED_EVENTS if e not in seen]
-    missing_servers = sorted(expected_servers - connected)
+    missing_servers = sorted(expected_servers - skipped - connected)
     if missing_events:
         problems.append(f"never saw: {missing_events}")
     if missing_servers:
@@ -147,6 +153,8 @@ def main() -> int:
         problems.append("reached mesh_ready but the greeting never completed or failed")
 
     print(f"\nMCP servers connected: {sorted(connected)}")
+    if skipped:
+        print(f"remote servers skipped (MCP_SKIP_REMOTE): {sorted(skipped)}")
     if problems:
         print("\nFAIL:")
         for p in problems:

@@ -28,6 +28,13 @@ async def main() -> int:
 
     async with MCPManager() as mcp:
         connected = mcp.connected_servers
+        # Remote servers skipped on purpose (MCP_SKIP_REMOTE, as in CI)
+        # aren't expected; ones that were attempted and failed are.
+        for name in mcp.skipped_servers:
+            print(f"  skip {name}: remote, MCP_SKIP_REMOTE set")
+        for name, reason in mcp.failed_servers.items():
+            print(f"  FAIL {name}: {reason}")
+        expected -= set(mcp.skipped_servers)
         missing = expected - set(connected)
         if missing:
             print(f"FAIL: servers never connected: {sorted(missing)}")
@@ -48,7 +55,7 @@ async def main() -> int:
             return 1
         print(f"  ok   call_tool({tool}) -> {result[:70]!r}")
 
-    print(f"\nall {len(expected)} MCP servers started, {len(mcp.tool_schemas)} tools total")
+    print(f"\nall {len(expected)} expected MCP servers started, {len(mcp.tool_schemas)} tools total")
     return 0
 
 
