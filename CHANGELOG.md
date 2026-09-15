@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2](https://github.com/mj1306/MeshAI/compare/v0.3.1...v0.3.2) (2026-09-15)
+
+
+### Bug Fixes
+
+* **release:** keep uv.lock in step with the version bump ([#39](https://github.com/mj1306/MeshAI/issues/39)) ([0e445d7](https://github.com/mj1306/MeshAI/commit/0e445d791257988a03c289e998dda5adb6a20060))
+* **release:** refresh uv.lock on the release PR itself ([#42](https://github.com/mj1306/MeshAI/issues/42)) ([b954571](https://github.com/mj1306/MeshAI/commit/b954571a2a1796d31ea1b862ba7391d8806f8ed5))
+
 ## [0.3.1](https://github.com/mj1306/MeshAI/compare/v0.3.0...v0.3.1) (2026-09-15)
 
 
