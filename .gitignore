@@ -45,6 +45,7 @@ credentials.json
 logs/
 *.log
 models/
+.mesh_sessions.db*
 
 # --- OS junk ---
 # Windows
@@ -66,3 +67,5 @@ $RECYCLE.BIN/
 
 # ADMIN (personal md files)
 *.local.md
+
+.claude/
