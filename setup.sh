@@ -38,7 +38,7 @@ echo "Downloading wake-word/VAD model files..."
 uv run python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'], target_directory='models/openwakeword')"
 
 echo ""
-echo "Setup complete. Edit .env and set at least ANTHROPIC_API_KEY, then run:"
+echo "Setup complete. Edit .env and set the API key for your desired LLM provider, then run:"
 echo "  uv run python -m mesh"
 echo "or, to also start the HUD:"
 echo "  ./start.sh"

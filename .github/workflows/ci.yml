@@ -14,6 +14,9 @@ env:
   # Every job runs `uv sync` explicitly with CI-specific flags; stop
   # `uv run` from re-syncing.
   UV_NO_SYNC: "1"
+  # Remote (url:) MCP servers need a Google login nobody can complete
+  # here; local servers are still started and checked.
+  MCP_SKIP_REMOTE: "true"
 
 jobs:
   backend:

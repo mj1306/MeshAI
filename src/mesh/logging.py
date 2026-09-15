@@ -35,8 +35,11 @@ def configure_logging() -> None:
         )
     )
 
+    # encoding is explicit because Python would otherwise use the platform
+    # default (cp1252 on Windows), which raises on any emoji/CJK/accented
+    # character in a log value - e.g. a YouTube video title.
     file_handler = logging.handlers.RotatingFileHandler(
-        LOG_DIR / "mesh.jsonl", maxBytes=5_000_000, backupCount=3
+        LOG_DIR / "mesh.jsonl", maxBytes=5_000_000, backupCount=3, encoding="utf-8"
     )
     file_handler.setFormatter(
         structlog.stdlib.ProcessorFormatter(
@@ -55,7 +58,7 @@ def configure_subprocess_logging(name: str) -> None:
     _configure_structlog()
 
     file_handler = logging.handlers.RotatingFileHandler(
-        LOG_DIR / f"mcp_{name}.jsonl", maxBytes=2_000_000, backupCount=2
+        LOG_DIR / f"mcp_{name}.jsonl", maxBytes=2_000_000, backupCount=2, encoding="utf-8"
     )
     file_handler.setFormatter(
         structlog.stdlib.ProcessorFormatter(
