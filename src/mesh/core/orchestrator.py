@@ -13,11 +13,13 @@ from mesh.audio.chimes import play_listening_chime, play_thinking_chime
 from mesh.audio.recorder import record_until_signal, wait_for_start
 from mesh.audio.wake_word import WakeWordDetector
 from mesh.config import settings
-from mesh.hud_server import broadcast_state, listen_signal, run_hud_server
+from mesh import hud_server
+from mesh.hud_server import broadcast, broadcast_state, listen_signal, run_hud_server
 from mesh.llm import create_llm_client
 from mesh.llm.base import LLMClient, Message, StreamComplete, TextDelta, ToolResult
 from mesh.logging import configure_logging, get_logger
 from mesh.mcp_manager.client import MCPManager
+from mesh.storage import sessions
 from mesh.stt.transcribe import Transcriber
 from mesh.tts.sentence_chunker import SentenceChunker
 from mesh.tts.speak import Speaker
@@ -26,7 +28,7 @@ logger = get_logger(__name__)
 
 SYSTEM_PROMPT = (
     "You are Mesh, a voice-activated automation assistant running on the "
-    "user's own machine. Address the user as \"sir\" in your replies. "
+    "user's own machine. Address the user in a friendly manner. "
     "Match reply length to what the request actually needs: for actions "
     "and quick factual asks (opening an app, playing a song, a quick "
     "lookup), a sentence or two is correct - don't pad it. But when the "
@@ -42,17 +44,79 @@ SYSTEM_PROMPT = (
     "conversation's context. Some tools create or modify persistent state "
     "(their descriptions say so explicitly). For those, describe what "
     "you're about to do and get an explicit yes from the user before "
-    "calling the tool, rather than acting immediately. Your reply is read "
-    "aloud by a text-to-speech engine, never shown as text - write plain "
-    "spoken language only, with no markdown (no asterisks, bullet points, "
-    "headers, or links). When you have multiple things to convey, weave "
-    "them into natural spoken sentences instead of a list."
+    "calling the tool, rather than acting immediately. "
+    "When the user refers to a file, folder or document, locate it with "
+    "the filesystem tools first: search_files with a recursive glob "
+    "(e.g. '**/*ECE203*' or '**/*.pdf') or list_directory - never "
+    "guess filenames or paths one after another. If a search finds "
+    "nothing, say so and ask; if those tools aren't available, say that "
+    "plainly. Read PDFs with read_pdf. "
+    "Your reply is read "
+    "aloud by a text-to-speech engine - write plain spoken language, with "
+    "no markdown (no asterisks, bullet points, headers, or links). When "
+    "you have multiple things to convey, weave them into natural spoken "
+    "sentences instead of a list. "
+    "The exception is anything that must be seen rather than heard: "
+    "worked solutions and proofs, derivations, equations, code, tables, "
+    "and anything with more than a few steps or items. For those, first "
+    "say a short spoken lead of one to three sentences - the result or "
+    "the gist, in plain speech (e.g. 'The block reaches four point two "
+    "metres per second; the full working is on screen.') - then a line "
+    "containing only [[screen]], then the complete written answer in "
+    "Markdown with LaTeX for all math (inline $...$, displayed $$...$$ "
+    "on their own lines), worked as you would on paper: name each step, "
+    "show the algebra, keep units, state the final answer clearly. Only "
+    "the part before [[screen]] is spoken; the part after is shown on "
+    "screen and never read aloud, so don't narrate it and don't repeat "
+    "it in speech. Never solve a problem in spoken prose."
 )
 
+# splits the spoken lead from the on-screen part of a voice reply
+_SCREEN_MARKER = "[[screen]]"
 
-def _system_prompt_with_date() -> str:
+
+class _ReplySplitter:
+    """Spoken before the marker, screen-only after. Handles the marker arriving across deltas."""
+
+    def __init__(self) -> None:
+        self._held = ""
+        self.on_screen = False
+
+    def feed(self, text: str) -> tuple[str, bool, str]:
+        """-> (spoken, switched_now, screen)"""
+        if self.on_screen:
+            return "", False, text
+        buf = self._held + text
+        idx = buf.find(_SCREEN_MARKER)
+        if idx != -1:
+            self.on_screen = True
+            self._held = ""
+            return buf[:idx].rstrip(), True, buf[idx + len(_SCREEN_MARKER):].lstrip()
+        keep = 0
+        for n in range(min(len(_SCREEN_MARKER) - 1, len(buf)), 0, -1):
+            if _SCREEN_MARKER.startswith(buf[-n:]):
+                keep = n
+                break
+        self._held = buf[len(buf) - keep:] if keep else ""
+        return buf[: len(buf) - keep], False, ""
+
+    def flush(self) -> str:
+        held, self._held = self._held, ""
+        return held
+
+
+def _display_text(text: str) -> str:
+    """lead + blank line + written part, marker removed"""
+    if _SCREEN_MARKER not in text:
+        return text
+    lead, _, written = text.partition(_SCREEN_MARKER)
+    lead, written = lead.strip(), written.strip()
+    return f"{lead}\n\n{written}" if lead else written
+
+
+def _current_datetime_line() -> str:
     now = datetime.now().astimezone()
-    return SYSTEM_PROMPT + f"\n\nCurrent date and time: {now.strftime('%A, %B %d, %Y, %I:%M %p (UTC%z)')}"
+    return f"Current date and time: {now.strftime('%A, %B %d, %Y, %I:%M %p (UTC%z)')}"
 
 
 _SPEECH_QUEUE_DONE = object()
@@ -68,14 +132,15 @@ _GREETING_KICKOFF_MESSAGE = (
 
 async def _greet_user(llm: LLMClient, speaker: Speaker, history: list[Message]) -> None:
     kickoff = Message(role="user", text=_GREETING_KICKOFF_MESSAGE)
-    system_prompt = _system_prompt_with_date()
 
     chunker = SentenceChunker()
     final_response = None
     speech_queue: "asyncio.Queue[str | object]" = asyncio.Queue()
     speaker_task = asyncio.create_task(_drain_speech_queue(speaker, speech_queue))
     try:
-        async for event in llm.generate_stream(system_prompt, [], [kickoff]):
+        async for event in llm.generate_stream(
+            SYSTEM_PROMPT, [], [kickoff], dynamic_context=_current_datetime_line()
+        ):
             if isinstance(event, TextDelta):
                 for sentence in chunker.feed(event.text):
                     speech_queue.put_nowait(sentence)
@@ -90,6 +155,7 @@ async def _greet_user(llm: LLMClient, speaker: Speaker, history: list[Message]) 
     finally:
         speech_queue.put_nowait(_SPEECH_QUEUE_DONE)
         await speaker_task
+        await asyncio.to_thread(speaker.wait_until_done)
 
     if final_response and final_response.text:
         print(f"Mesh: {final_response.text}")
@@ -148,6 +214,276 @@ async def _drain_speech_queue(speaker: Speaker, queue: "asyncio.Queue[str | obje
         await asyncio.to_thread(speaker.speak, chunk)
 
 
+class _SpeechControl:
+
+    def __init__(self) -> None:
+        self.queue: "asyncio.Queue[str | object] | None" = None
+        self.speaker: Speaker | None = None
+        self.muted = False
+
+    def begin(self, queue: "asyncio.Queue[str | object]", speaker: Speaker) -> None:
+        self.queue, self.speaker, self.muted = queue, speaker, False
+
+    def end(self) -> None:
+        self.queue = None
+
+    def say(self, sentence: str) -> None:
+        if self.queue is not None and not self.muted:
+            self.queue.put_nowait(sentence)
+
+
+_speech = _SpeechControl()
+
+
+def stop_speaking() -> None:
+    """stop the voice for the rest of this turn. text keeps streaming."""
+    _speech.muted = True
+    queue = _speech.queue
+    if queue is not None:
+        while True:
+            try:
+                item = queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            if item is _SPEECH_QUEUE_DONE:
+                queue.put_nowait(item)
+                break
+    if _speech.speaker is not None:
+        _speech.speaker.stop()
+    logger.info("speech_stopped_by_user")
+
+
+# typed turns are read, not heard, so markdown/latex is wanted here
+TEXT_SYSTEM_PROMPT = (
+    "You are Mesh, an assistant running on the user's own machine, "
+    "replying in a chat window where your answer is displayed as text. "
+    "Address the user in a friendly manner. Use Markdown for structure "
+    "and LaTeX for all math: inline as $...$ and displayed equations as "
+    "$$...$$ on their own lines - never plain-text approximations like "
+    "x^2 or sqrt(x). For coursework (math, physics, engineering), work "
+    "through problems step by step: name each step, show the algebra, "
+    "keep units, and state the final answer clearly. Match length to the "
+    "question - a quick fact gets a sentence, a derivation gets the room "
+    "it needs. Use the available tools to actually do things the user "
+    "asks for rather than describing how. "
+    "When the user refers to a file, folder or document, locate it with "
+    "the filesystem tools first: search_files with a recursive glob "
+    "(e.g. '**/*ECE203*' or '**/*.pdf') or list_directory - never "
+    "guess filenames or paths one after another. If a search finds "
+    "nothing, say so and ask; if those tools aren't available, say that "
+    "plainly. Read PDFs with read_pdf. "
+    "If a request is missing a detail you can't reasonably guess, ask. Some "
+    "tools create or modify persistent state (their descriptions say so "
+    "explicitly): for those, say what you're about to do and get an "
+    "explicit yes before calling the tool."
+)
+
+# one turn at a time, voice or typed
+_turn_lock = asyncio.Lock()
+
+
+async def _broadcast_turn(
+    session_id: str | None, event: str, text: str, channel: str | None = None
+) -> None:
+    # channel: "spoken" or "screen" on voice replies
+    payload = {"type": "turn", "session_id": session_id, "event": event, "text": text}
+    if channel is not None:
+        payload["channel"] = channel
+    await broadcast(payload)
+
+
+async def _persist(session_id: str | None, role: str, text: str) -> None:
+    """best effort, never breaks a turn"""
+    if not session_id or not text:
+        return
+    try:
+        await asyncio.to_thread(sessions.append_message, session_id, role, text)
+        await broadcast({"type": "sessions_changed"})
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("session_persist_failed", session_id=session_id, error=str(exc))
+
+
+async def _execute_turn(
+    llm: LLMClient,
+    mcp: MCPManager,
+    history: list[Message],
+    tool_schemas: list[dict],
+    system_prompt: str,
+    session_id: str | None,
+    speaker: Speaker | None,
+    source: str = "voice",
+) -> tuple[str, bool]:
+    """model/tool loop for one turn. speaks as it streams if a speaker is given. -> (text, end_conversation)"""
+    end_conversation = False
+    speech_queue: "asyncio.Queue[str | object]" = asyncio.Queue()
+    speaker_task = (
+        asyncio.create_task(_drain_speech_queue(speaker, speech_queue)) if speaker else None
+    )
+    if speaker:
+        _speech.begin(speech_queue, speaker)
+    tts_start = time.perf_counter()
+    dynamic_context = _current_datetime_line()
+    final_text = ""
+
+    try:
+        while True:
+            llm_start = time.perf_counter()
+            first_token_at: float | None = None
+            chunker = SentenceChunker()
+            splitter = _ReplySplitter() if speaker else None
+            final_response = None
+
+            async for event in llm.generate_stream(
+                system_prompt, tool_schemas, history, dynamic_context=dynamic_context
+            ):
+                if isinstance(event, TextDelta):
+                    if first_token_at is None:
+                        first_token_at = time.perf_counter()
+                    if splitter is None:
+                        await _broadcast_turn(session_id, "delta", event.text)
+                        continue
+                    spoken, switched, screen = splitter.feed(event.text)
+                    if spoken:
+                        await _broadcast_turn(session_id, "delta", spoken, channel="spoken")
+                        for sentence in chunker.feed(spoken):
+                            _speech.say(sentence)
+                    if switched:
+                        # lead is done, speak its last sentence now
+                        tail = chunker.flush()
+                        if tail:
+                            _speech.say(tail)
+                        await _broadcast_turn(session_id, "screen", "")
+                    if screen:
+                        await _broadcast_turn(session_id, "delta", screen, channel="screen")
+                elif isinstance(event, StreamComplete):
+                    final_response = event.response
+
+            if splitter is not None:
+                held = splitter.flush()
+                if held:
+                    await _broadcast_turn(session_id, "delta", held, channel="spoken")
+                    for sentence in chunker.feed(held):
+                        _speech.say(sentence)
+                tail = chunker.flush()
+                if tail:
+                    _speech.say(tail)
+
+            usage = final_response.usage
+            logger.info(
+                "llm_call_complete",
+                duration_ms=round((time.perf_counter() - llm_start) * 1000),
+                ttft_ms=(
+                    round((first_token_at - llm_start) * 1000)
+                    if first_token_at is not None
+                    else None
+                ),
+                model=final_response.model,
+                input_tokens=usage.input_tokens if usage else None,
+                output_tokens=usage.output_tokens if usage else None,
+                cache_read_input_tokens=usage.cache_read_input_tokens if usage else None,
+                cache_creation_input_tokens=usage.cache_creation_input_tokens if usage else None,
+            )
+            history.append(
+                Message(
+                    role="assistant",
+                    text=final_response.text,
+                    tool_calls=final_response.tool_calls,
+                    provider_raw=final_response.provider_raw,
+                )
+            )
+
+            if final_response.text:
+                await broadcast_state("speaking", _display_text(final_response.text), source=source)
+
+            if not final_response.tool_calls:
+                final_text = _display_text(final_response.text)
+                print(f"Mesh: {final_text}")
+                logger.info("response_complete", response=final_text)
+                await _persist(session_id, "assistant", final_text)
+                await _broadcast_turn(session_id, "done", final_text)
+                break
+
+            if any(tc.name == "end_conversation" for tc in final_response.tool_calls):
+                end_conversation = True
+
+            async def _run_tool_call(tool_call) -> ToolResult:
+                logger.info(
+                    "tool_dispatched", tool=tool_call.name, arguments=tool_call.input
+                )
+                await broadcast_state("thinking", f"Using {tool_call.name}…", source=source)
+                await _broadcast_turn(session_id, "tool", tool_call.name)
+                if tool_call.name == "end_conversation":
+                    result_text = "Ending the conversation."
+                else:
+                    result_text = await mcp.call_tool(tool_call.name, tool_call.input)
+                logger.info("tool_result", tool=tool_call.name, result=result_text)
+                return ToolResult(tool_call_id=tool_call.id, content=result_text)
+
+            # tool calls run concurrently; the MCP session multiplexes them
+            tool_results = await asyncio.gather(
+                *(_run_tool_call(tc) for tc in final_response.tool_calls)
+            )
+            history.append(Message(role="user", tool_results=list(tool_results)))
+    finally:
+        if speaker_task is not None:
+            _speech.end()
+            speech_queue.put_nowait(_SPEECH_QUEUE_DONE)
+            await speaker_task
+            await asyncio.to_thread(speaker.wait_until_done)
+            logger.info(
+                "tts_complete",
+                duration_ms=round((time.perf_counter() - tts_start) * 1000),
+            )
+
+    return final_text, end_conversation
+
+
+class TextTurnRunner:
+    """typed turns from the console. history per session, rebuilt from the db after a restart."""
+
+    def __init__(self, llm: LLMClient, mcp: MCPManager) -> None:
+        self._llm = llm
+        self._mcp = mcp
+        self._histories: dict[str, list[Message]] = {}
+
+    async def _history_for(self, session_id: str) -> list[Message]:
+        history = self._histories.get(session_id)
+        if history is None:
+            stored = await asyncio.to_thread(sessions.get_messages, session_id)
+            history = [Message(role=m["role"], text=m["text"]) for m in stored]
+            self._histories[session_id] = history
+        return history
+
+    async def run(self, session_id: str, text: str) -> str:
+        structlog.contextvars.bind_contextvars(session_id=session_id)
+        try:
+            history = await self._history_for(session_id)
+            history.append(Message(role="user", text=text))
+            await _persist(session_id, "user", text)
+            await broadcast_state("thinking", text, source="text")
+            try:
+                async with _turn_lock:
+                    final_text, _ = await _execute_turn(
+                        self._llm,
+                        self._mcp,
+                        history,
+                        self._mcp.tool_schemas,
+                        TEXT_SYSTEM_PROMPT,
+                        session_id,
+                        speaker=None,
+                        source="text",
+                    )
+            except Exception as exc:
+                logger.warning("text_turn_failed", error=str(exc))
+                await _broadcast_turn(session_id, "error", "Something went wrong.")
+                raise
+            finally:
+                await broadcast_state("idle", source="text")
+            return final_text
+        finally:
+            structlog.contextvars.unbind_contextvars("session_id")
+
+
 async def run_one_turn(
     llm: LLMClient,
     transcriber: Transcriber,
@@ -157,9 +493,12 @@ async def run_one_turn(
     vad: VAD | None = None,
     wake_word: WakeWordDetector | None = None,
     skip_trigger: bool = False,
+    voice_session: dict | None = None,
 ) -> bool:
-    session_id = str(uuid.uuid4())
-    structlog.contextvars.bind_contextvars(session_id=session_id)
+    # voice_session: persisted session id for the whole hands-free conversation
+    voice_session = voice_session if voice_session is not None else {"id": None}
+    trace_id = str(uuid.uuid4())
+    structlog.contextvars.bind_contextvars(session_id=trace_id)
     try:
         if not skip_trigger:
             await broadcast_state("idle")
@@ -206,82 +545,34 @@ async def run_one_turn(
 
         history.append(Message(role="user", text=transcript))
 
+        if voice_session["id"] is None:
+            try:
+                voice_session["id"] = await asyncio.to_thread(sessions.create_session, "voice")
+            except Exception as exc:  # noqa: BLE001 - never block a turn on storage
+                logger.warning("session_create_failed", error=str(exc))
+        await _persist(voice_session["id"], "user", transcript)
+
         tool_schemas = mcp.tool_schemas
         if vad is not None:
             tool_schemas = tool_schemas + [_END_CONVERSATION_TOOL]
         end_conversation = vad is not None and _looks_like_farewell(transcript)
 
-        speech_queue: "asyncio.Queue[str | object]" = asyncio.Queue()
-        speaker_task = asyncio.create_task(_drain_speech_queue(speaker, speech_queue))
-        tts_start = time.perf_counter()
-        system_prompt = _system_prompt_with_date()
-
-        try:
-            while True:
-                llm_start = time.perf_counter()
-                chunker = SentenceChunker()
-                final_response = None
-
-                async for event in llm.generate_stream(
-                    system_prompt, tool_schemas, history
-                ):
-                    if isinstance(event, TextDelta):
-                        for sentence in chunker.feed(event.text):
-                            speech_queue.put_nowait(sentence)
-                    elif isinstance(event, StreamComplete):
-                        final_response = event.response
-
-                tail = chunker.flush()
-                if tail:
-                    speech_queue.put_nowait(tail)
-
-                logger.info(
-                    "llm_call_complete",
-                    duration_ms=round((time.perf_counter() - llm_start) * 1000),
-                )
-                history.append(
-                    Message(
-                        role="assistant",
-                        text=final_response.text,
-                        tool_calls=final_response.tool_calls,
-                        provider_raw=final_response.provider_raw,
-                    )
-                )
-
-                if final_response.text:
-                    await broadcast_state("speaking", final_response.text)
-
-                if not final_response.tool_calls:
-                    print(f"Mesh: {final_response.text}")
-                    logger.info("response_complete", response=final_response.text)
-                    break
-
-                tool_results = []
-                for tool_call in final_response.tool_calls:
-                    logger.info(
-                        "tool_dispatched", tool=tool_call.name, arguments=tool_call.input
-                    )
-                    await broadcast_state("thinking", f"Using {tool_call.name}…")
-                    if tool_call.name == "end_conversation":
-                        end_conversation = True
-                        result_text = "Ending the conversation."
-                    else:
-                        result_text = await mcp.call_tool(tool_call.name, tool_call.input)
-                    logger.info("tool_result", tool=tool_call.name, result=result_text)
-                    tool_results.append(
-                        ToolResult(tool_call_id=tool_call.id, content=result_text)
-                    )
-                history.append(Message(role="user", tool_results=tool_results))
-        finally:
-            speech_queue.put_nowait(_SPEECH_QUEUE_DONE)
-            await speaker_task
-            logger.info(
-                "tts_complete",
-                duration_ms=round((time.perf_counter() - tts_start) * 1000),
+        async with _turn_lock:
+            _, ended_by_tool = await _execute_turn(
+                llm, mcp, history, tool_schemas, SYSTEM_PROMPT,
+                voice_session["id"], speaker=speaker,
             )
+        end_conversation = end_conversation or ended_by_tool
 
         await broadcast_state("idle")
-        return vad is not None and not end_conversation
+        continuing = vad is not None and not end_conversation
+        if not continuing and voice_session["id"] is not None:
+            try:
+                await asyncio.to_thread(sessions.end_session, voice_session["id"])
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("session_end_failed", error=str(exc))
+            voice_session["id"] = None
+        return continuing
     except Exception as exc:
         logger.warning("turn_failed", error=str(exc))
         await broadcast_state("error", "Something went wrong")
@@ -304,6 +595,18 @@ async def main() -> None:
     )
 
     history: list[Message] = []
+
+    # subtitles: runs on the playback thread, so hop back to the loop
+    loop = asyncio.get_running_loop()
+
+    def _on_sentence_played(text: str) -> None:
+        async def announce() -> None:
+            await broadcast_state("speaking", text)
+            await broadcast({"type": "speech", "text": text})
+
+        loop.call_soon_threadsafe(lambda: asyncio.ensure_future(announce()))
+
+    speaker.on_play = _on_sentence_played
 
     def _terminal_trigger_loop() -> None:
         while True:
@@ -346,20 +649,28 @@ async def main() -> None:
         async with MCPManager() as mcp:
             logger.info("mesh_ready", tools=[t["name"] for t in mcp.tool_schemas])
             print("Mesh is ready. Ctrl+C to quit.")
+            hud_server.text_turn_handler = TextTurnRunner(llm, mcp).run
+            hud_server.stop_speaking_handler = stop_speaking
+            hud_server.mcp_status_provider = mcp.status_report
             try:
                 await _greet_user(llm, speaker, history)
             except Exception as exc:
                 logger.warning("greeting_failed", error=str(exc))
             conversation_active = False
+            voice_session: dict = {"id": None}
             while True:
                 try:
                     conversation_active = await run_one_turn(
                         llm, transcriber, mcp, speaker, history, vad, wake_word,
                         skip_trigger=conversation_active,
+                        voice_session=voice_session,
                     )
                 except KeyboardInterrupt:
                     break
     finally:
+        hud_server.text_turn_handler = None
+        hud_server.stop_speaking_handler = None
+        hud_server.mcp_status_provider = None
         if hud_task is not None:
             hud_task.cancel()
 
