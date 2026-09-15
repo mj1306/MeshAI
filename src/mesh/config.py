@@ -11,8 +11,8 @@ class Settings(BaseSettings):
     # regardless of the working directory a script is launched from.
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", env_file_encoding="utf-8")
 
-    llm_provider: Literal["claude", "gemini"] = "claude"
-    anthropic_api_key: str | None = None
+    llm_provider: Literal["claude", "gemini"] = "gemini" # Default to gemini since it's free
+    anthropic_api_key: str | None = None 
     claude_model: str = "claude-sonnet-5"
     claude_max_tokens: int = 2048
     claude_web_search_enabled: bool = True
@@ -60,8 +60,12 @@ class Settings(BaseSettings):
     wake_word_name: str = "hey_jarvis_v0.1"
     wake_word_threshold: float = 0.5
     vad_threshold: float = 0.5
-    vad_silence_duration_s: float = 1.2
+    vad_silence_duration_s: float = 0.6
     conversation_speech_timeout_s: float = 8.0
+    # Path to an Obsidian vault (or any folder of .md notes) - read
+    # directly off disk, no API required. 
+    notes_vault_path: Path | None = None # No sensible default (user can set any install location)
+    sessions_db_path: Path = REPO_ROOT / ".mesh_sessions.db"
 
 
 settings = Settings()
