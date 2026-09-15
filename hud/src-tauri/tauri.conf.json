@@ -24,6 +24,20 @@
         "skipTaskbar": true,
         "shadow": false,
         "visible": false
+      },
+      {
+        "label": "console",
+        "title": "Mesh",
+        "url": "index.html?view=console",
+        "width": 1707,
+        "height": 1067,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "resizable": true,
+        "maximized": true,
+        "center": true,
+        "decorations": true,
+        "visible": true
       }
     ],
     "security": {
