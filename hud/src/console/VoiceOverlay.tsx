@@ -19,6 +19,8 @@ interface VoiceOverlayProps {
   onEntered: () => void;
   onExited: () => void;
   onStopListening: () => void;
+  onStopSpeaking: () => void;
+  onCancel: () => void;
   onMinimize: () => void;
 }
 
@@ -56,6 +58,8 @@ export function VoiceOverlay({
   onEntered,
   onExited,
   onStopListening,
+  onStopSpeaking,
+  onCancel,
   onMinimize,
 }: VoiceOverlayProps) {
   const [expanded, setExpanded] = useState(false);
@@ -118,7 +122,17 @@ export function VoiceOverlay({
       data-phase={phase}
       data-expanded={expanded}
       data-origin={origin !== null}
-      onClick={state === "listening" && phase === "active" ? onStopListening : undefined}
+      onClick={
+        phase !== "active"
+          ? undefined
+          : state === "listening"
+            ? onStopListening
+            : state === "speaking"
+              ? onStopSpeaking
+              : state === "thinking"
+                ? onCancel
+                : undefined
+      }
     >
       <div ref={sphereRef} className="console-voice-sphere-wrap" style={sphereStyle}>
         <VoiceSphere state={state} className="console-voice-sphere" />
@@ -160,18 +174,33 @@ export function VoiceOverlay({
             {spokenText}
           </div>
         )}
-        {hasScreenAnswer && (
-          <button
-            type="button"
-            className="console-voice-view"
-            onClick={(event) => {
-              event.stopPropagation();
-              onMinimize();
-            }}
-          >
-            View the answer
-          </button>
-        )}
+        <div className="console-voice-actions">
+          {(state === "speaking" || state === "thinking") && (
+            <button
+              type="button"
+              className="console-voice-view console-voice-view--quiet"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (state === "speaking") onStopSpeaking();
+                else onCancel();
+              }}
+            >
+              Stop
+            </button>
+          )}
+          {hasScreenAnswer && (
+            <button
+              type="button"
+              className="console-voice-view"
+              onClick={(event) => {
+                event.stopPropagation();
+                onMinimize();
+              }}
+            >
+              View the answer
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

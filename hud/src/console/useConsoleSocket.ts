@@ -6,7 +6,7 @@ export interface TurnEvent {
   type: "turn";
   session_id: string | null;
   // "screen" = spoken lead is over, written part follows
-  event: "delta" | "done" | "tool" | "error" | "screen";
+  event: "delta" | "done" | "tool" | "error" | "screen" | "user";
   text: string;
   // voice replies only
   channel?: "spoken" | "screen";
@@ -25,7 +25,12 @@ interface SpeechEvent {
   text: string;
 }
 
-type ServerEvent = TurnEvent | StateEvent | SpeechEvent | { type: "sessions_changed" };
+interface ReviewEvent {
+  type: "review_changed";
+  counts: { emails: number; artifacts: number };
+}
+
+type ServerEvent = TurnEvent | StateEvent | SpeechEvent | ReviewEvent | { type: "sessions_changed" };
 
 const WS_URL = API.replace(/^http/, "ws") + "/ws";
 const RECONNECT_DELAY_MS = 1500;
@@ -37,10 +42,13 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
   const [stateSource, setStateSource] = useState<"voice" | "text">("voice");
   const [spokenText, setSpokenText] = useState<string | null>(null);
   const [sessionsVersion, setSessionsVersion] = useState(0);
+  const [reviewCounts, setReviewCounts] = useState({ emails: 0, artifacts: 0 });
+  const [reviewVersion, setReviewVersion] = useState(0);
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
   const onTurnRef = useRef(onTurn);
   onTurnRef.current = onTurn;
+  const activeSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +61,7 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
       ws.onopen = () => {
         setConnected(true);
         setSessionsVersion((v) => v + 1);
+        ws.send(JSON.stringify({ type: "active_session", session_id: activeSessionRef.current }));
       };
       ws.onmessage = (msg) => {
         let parsed: ServerEvent;
@@ -72,6 +81,9 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
           onTurnRef.current(parsed);
         } else if (parsed.type === "sessions_changed") {
           setSessionsVersion((v) => v + 1);
+        } else if (parsed.type === "review_changed") {
+          setReviewCounts(parsed.counts);
+          setReviewVersion((v) => v + 1);
         }
       };
       ws.onclose = () => {
@@ -89,7 +101,7 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
     };
   }, []);
 
-  function sendCommand(type: "listen_signal" | "stop_speaking") {
+  function sendCommand(type: "listen_signal" | "stop_speaking" | "cancel_turn") {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify({ type }));
@@ -97,7 +109,15 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
   }
 
   const startListening = () => sendCommand("listen_signal");
+  const setActiveSession = (id: string | null) => {
+    activeSessionRef.current = id;
+    const socket = socketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "active_session", session_id: id }));
+    }
+  };
   const stopSpeaking = () => sendCommand("stop_speaking");
+  const cancelTurn = () => sendCommand("cancel_turn");
 
   return {
     state,
@@ -105,8 +125,13 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
     stateSource,
     spokenText,
     sessionsVersion,
+    reviewCounts,
+    reviewVersion,
+    setReviewCounts,
     connected,
     startListening,
     stopSpeaking,
+    cancelTurn,
+    setActiveSession,
   };
 }

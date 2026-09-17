@@ -16,10 +16,11 @@ from mesh.config import settings
 from mesh import hud_server
 from mesh.hud_server import broadcast, broadcast_state, listen_signal, run_hud_server
 from mesh.llm import create_llm_client
-from mesh.llm.base import LLMClient, Message, StreamComplete, TextDelta, ToolResult
+from mesh.llm.base import Attachment, LLMClient, Message, StreamComplete, TextDelta, ToolResult
 from mesh.logging import configure_logging, get_logger
 from mesh.mcp_manager.client import MCPManager
-from mesh.storage import sessions
+from mesh.core import proposals, skills
+from mesh.storage import review, sessions, uploads
 from mesh.stt.transcribe import Transcriber
 from mesh.tts.sentence_chunker import SentenceChunker
 from mesh.tts.speak import Speaker
@@ -69,6 +70,7 @@ SYSTEM_PROMPT = (
     "the part before [[screen]] is spoken; the part after is shown on "
     "screen and never read aloud, so don't narrate it and don't repeat "
     "it in speech. Never solve a problem in spoken prose."
+    + proposals.PROMPT
 )
 
 # splits the spoken lead from the on-screen part of a voice reply
@@ -215,7 +217,6 @@ async def _drain_speech_queue(speaker: Speaker, queue: "asyncio.Queue[str | obje
 
 
 class _SpeechControl:
-
     def __init__(self) -> None:
         self.queue: "asyncio.Queue[str | object] | None" = None
         self.speaker: Speaker | None = None
@@ -276,6 +277,7 @@ TEXT_SYSTEM_PROMPT = (
     "tools create or modify persistent state (their descriptions say so "
     "explicitly): for those, say what you're about to do and get an "
     "explicit yes before calling the tool."
+    + proposals.PROMPT
 )
 
 # one turn at a time, voice or typed
@@ -292,15 +294,69 @@ async def _broadcast_turn(
     await broadcast(payload)
 
 
-async def _persist(session_id: str | None, role: str, text: str) -> None:
+_TITLE_PROMPT = (
+    "You write sidebar titles for chat conversations. Reply with only the title: "
+    "2 to 6 words, sentence case, no quotes, no trailing punctuation. Name the "
+    "topic or request, not the greeting - 'Hey' becomes something like 'Quick hello'."
+)
+
+
+async def _title_session(llm: LLMClient, session_id: str) -> None:
+    try:
+        if await asyncio.to_thread(sessions.has_auto_title, session_id):
+            return
+        exchange = await asyncio.to_thread(sessions.first_exchange, session_id)
+        if exchange is None:
+            return
+        user_text, reply = exchange
+        prompt = "User: " + user_text[:1500] + chr(10) * 2 + "Assistant: " + reply[:1500]
+        response = await llm.generate(_TITLE_PROMPT, [], [Message(role="user", text=prompt)])
+        title = " ".join(response.text.strip().strip('"').strip("'").split())
+        title = title.rstrip(".!")
+        if not title or len(title) > 80:
+            return
+        await asyncio.to_thread(sessions.set_title, session_id, title)
+        await broadcast({"type": "sessions_changed"})
+        logger.info("session_titled", session_id=session_id, title=title)
+    except Exception as exc:  # noqa: BLE001 - a title is a nicety
+        logger.warning("session_title_failed", session_id=session_id, error=str(exc))
+
+
+async def _backfill_titles(llm: LLMClient) -> None:
+    try:
+        pending = await asyncio.to_thread(sessions.sessions_needing_titles)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("session_title_backfill_failed", error=str(exc))
+        return
+    for session_id in pending:
+        await _title_session(llm, session_id)
+        await asyncio.sleep(0.5)
+
+
+async def _persist(
+    session_id: str | None, role: str, text: str, attachments: list[dict] | None = None
+) -> None:
     """best effort, never breaks a turn"""
-    if not session_id or not text:
+    if not session_id or not (text or attachments):
         return
     try:
-        await asyncio.to_thread(sessions.append_message, session_id, role, text)
+        await asyncio.to_thread(
+            sessions.append_message, session_id, role, text, None, attachments
+        )
         await broadcast({"type": "sessions_changed"})
     except Exception as exc:  # noqa: BLE001
         logger.warning("session_persist_failed", session_id=session_id, error=str(exc))
+
+
+_active_turn: asyncio.Task | None = None
+
+
+def cancel_turn() -> None:
+    if _active_turn is None or _active_turn.done():
+        return
+    stop_speaking()
+    _active_turn.cancel()
+    logger.info("turn_cancelled_by_user")
 
 
 async def _execute_turn(
@@ -314,6 +370,43 @@ async def _execute_turn(
     source: str = "voice",
 ) -> tuple[str, bool]:
     """model/tool loop for one turn. speaks as it streams if a speaker is given. -> (text, end_conversation)"""
+    global _active_turn
+    progress = {"text": ""}
+    task = asyncio.create_task(
+        _turn_loop(llm, mcp, history, tool_schemas, system_prompt, session_id, speaker, source, progress)
+    )
+    _active_turn = task
+    try:
+        return await task
+    except asyncio.CancelledError:
+        if asyncio.current_task().cancelling():
+            raise  # we're being shut down, not the user stopping a reply
+        partial = progress["text"].strip()
+        last = history[-1] if history else None
+        if last is not None and last.role == "assistant" and last.tool_calls:
+            history.append(Message(role="user", tool_results=[
+                ToolResult(tool_call_id=tc.id, content="Cancelled by the user.") for tc in last.tool_calls
+            ]))
+        history.append(Message(role="assistant", text=partial or "(stopped)"))
+        await _persist(session_id, "assistant", partial)
+        await _broadcast_turn(session_id, "done", partial)
+        return partial, False
+    finally:
+        if _active_turn is task:
+            _active_turn = None
+
+
+async def _turn_loop(
+    llm: LLMClient,
+    mcp: MCPManager,
+    history: list[Message],
+    tool_schemas: list[dict],
+    system_prompt: str,
+    session_id: str | None,
+    speaker: Speaker | None,
+    source: str,
+    progress: dict,
+) -> tuple[str, bool]:
     end_conversation = False
     speech_queue: "asyncio.Queue[str | object]" = asyncio.Queue()
     speaker_task = (
@@ -332,18 +425,21 @@ async def _execute_turn(
             chunker = SentenceChunker()
             splitter = _ReplySplitter() if speaker else None
             final_response = None
+            progress["text"] = ""
 
             async for event in llm.generate_stream(
-                system_prompt, tool_schemas, history, dynamic_context=dynamic_context
+                system_prompt + skills.prompt_section(), tool_schemas, history, dynamic_context=dynamic_context
             ):
                 if isinstance(event, TextDelta):
                     if first_token_at is None:
                         first_token_at = time.perf_counter()
                     if splitter is None:
+                        progress["text"] += event.text
                         await _broadcast_turn(session_id, "delta", event.text)
                         continue
                     spoken, switched, screen = splitter.feed(event.text)
                     if spoken:
+                        progress["text"] += spoken
                         await _broadcast_turn(session_id, "delta", spoken, channel="spoken")
                         for sentence in chunker.feed(spoken):
                             _speech.say(sentence)
@@ -352,8 +448,10 @@ async def _execute_turn(
                         tail = chunker.flush()
                         if tail:
                             _speech.say(tail)
+                        progress["text"] = progress["text"].rstrip() + "\n\n"
                         await _broadcast_turn(session_id, "screen", "")
                     if screen:
+                        progress["text"] += screen
                         await _broadcast_turn(session_id, "delta", screen, channel="screen")
                 elif isinstance(event, StreamComplete):
                     final_response = event.response
@@ -401,6 +499,8 @@ async def _execute_turn(
                 logger.info("response_complete", response=final_text)
                 await _persist(session_id, "assistant", final_text)
                 await _broadcast_turn(session_id, "done", final_text)
+                if session_id:
+                    asyncio.create_task(_title_session(llm, session_id))
                 break
 
             if any(tc.name == "end_conversation" for tc in final_response.tool_calls):
@@ -415,7 +515,9 @@ async def _execute_turn(
                 if tool_call.name == "end_conversation":
                     result_text = "Ending the conversation."
                 else:
-                    result_text = await mcp.call_tool(tool_call.name, tool_call.input)
+                    result_text = await proposals.call(tool_call.name, tool_call.input, session_id)
+                    if result_text is None:
+                        result_text = await mcp.call_tool(tool_call.name, tool_call.input)
                 logger.info("tool_result", tool=tool_call.name, result=result_text)
                 return ToolResult(tool_call_id=tool_call.id, content=result_text)
 
@@ -438,6 +540,63 @@ async def _execute_turn(
     return final_text, end_conversation
 
 
+def _attachments_from(records: list[dict]) -> list[Attachment]:
+    result = []
+    for rec in records:
+        info = uploads.get(rec["id"])
+        if info is None or info["kind"] is None:
+            continue
+        result.append(Attachment(info["name"], info["mime"], info["path"], info["kind"]))
+    return result
+
+
+class ReviewActions:
+    def __init__(self, mcp: MCPManager, runner: "TextTurnRunner") -> None:
+        self._mcp = mcp
+        self._runner = runner
+
+    async def approve_email(self, proposal_id: str, fields: dict) -> dict:
+        p = await asyncio.to_thread(review.update_proposal, proposal_id, fields)
+        if p is None:
+            raise ValueError("No such proposal")
+        if p["status"] not in ("proposed", "approved"):
+            raise ValueError(f"Proposal is already {p['status']}")
+        paths = []
+        for aid in p["attachments"]:
+            art = await asyncio.to_thread(review.get_artifact, aid)
+            if art is None or art["status"] != "approved":
+                raise ValueError("An attached artifact is missing or not approved")
+            path, err = await asyncio.to_thread(review.attachment_path, art)
+            if path is None:
+                raise ValueError(f"Couldn't compile {art['title']} to PDF: {err}")
+            paths.append(str(path))
+        result = await self._mcp.call_tool(
+            "draft_email",
+            {"to": p["to"], "subject": p["subject"], "body": p["body"], "attachments": paths},
+            hidden=True,
+        )
+        ok = result.startswith("Draft created")
+        p = await asyncio.to_thread(
+            review.update_proposal, proposal_id,
+            {"status": "approved" if ok else "proposed", "result": {"message": result, "ok": ok}},
+        )
+        await proposals.notify()
+        if not ok:
+            raise ValueError(result)
+        return p
+
+    async def revise(self, proposal_id: str, note: str) -> str:
+        p = await asyncio.to_thread(review.get_proposal, proposal_id)
+        if p is None or not p["session_id"]:
+            raise ValueError("This proposal isn't tied to a chat")
+        prompt = (
+            f"Revise proposal #{p['seq']} (id {p['id']}, to {p['to']}, subject '{p['subject']}'). "
+            f"The user says: {note}" + chr(10) * 2
+            + "Propose the revised email with propose_email and supersedes set to that id."
+        )
+        return await self._runner.run(p["session_id"], prompt)
+
+
 class TextTurnRunner:
     """typed turns from the console. history per session, rebuilt from the db after a restart."""
 
@@ -446,20 +605,27 @@ class TextTurnRunner:
         self._mcp = mcp
         self._histories: dict[str, list[Message]] = {}
 
-    async def _history_for(self, session_id: str) -> list[Message]:
+    def forget_all(self) -> None:
+        self._histories.clear()
+
+    async def history_for(self, session_id: str) -> list[Message]:
         history = self._histories.get(session_id)
         if history is None:
             stored = await asyncio.to_thread(sessions.get_messages, session_id)
-            history = [Message(role=m["role"], text=m["text"]) for m in stored]
+            history = [
+                Message(role=m["role"], text=m["text"], attachments=_attachments_from(m["attachments"]))
+                for m in stored
+            ]
             self._histories[session_id] = history
         return history
 
-    async def run(self, session_id: str, text: str) -> str:
+    async def run(self, session_id: str, text: str, attachments: list[dict] | None = None) -> str:
         structlog.contextvars.bind_contextvars(session_id=session_id)
+        attachments = attachments or []
         try:
-            history = await self._history_for(session_id)
-            history.append(Message(role="user", text=text))
-            await _persist(session_id, "user", text)
+            history = await self.history_for(session_id)
+            history.append(Message(role="user", text=text, attachments=_attachments_from(attachments)))
+            await _persist(session_id, "user", text, attachments)
             await broadcast_state("thinking", text, source="text")
             try:
                 async with _turn_lock:
@@ -467,7 +633,7 @@ class TextTurnRunner:
                         self._llm,
                         self._mcp,
                         history,
-                        self._mcp.tool_schemas,
+                        self._mcp.tool_schemas + proposals.TOOLS,
                         TEXT_SYSTEM_PROMPT,
                         session_id,
                         speaker=None,
@@ -494,8 +660,8 @@ async def run_one_turn(
     wake_word: WakeWordDetector | None = None,
     skip_trigger: bool = False,
     voice_session: dict | None = None,
+    text_runner: "TextTurnRunner | None" = None,
 ) -> bool:
-    # voice_session: persisted session id for the whole hands-free conversation
     voice_session = voice_session if voice_session is not None else {"id": None}
     trace_id = str(uuid.uuid4())
     structlog.contextvars.bind_contextvars(session_id=trace_id)
@@ -543,23 +709,36 @@ async def run_one_turn(
         await broadcast_state("thinking", transcript)
         asyncio.create_task(asyncio.to_thread(play_thinking_chime))
 
-        history.append(Message(role="user", text=transcript))
-
         if voice_session["id"] is None:
-            try:
-                voice_session["id"] = await asyncio.to_thread(sessions.create_session, "voice")
-            except Exception as exc:  # noqa: BLE001 - never block a turn on storage
-                logger.warning("session_create_failed", error=str(exc))
+            joined = hud_server.active_session_id
+            if joined and await asyncio.to_thread(sessions.session_exists, joined):
+                voice_session["id"] = joined
+                voice_session["joined"] = True
+                logger.info("voice_joined_session", session_id=joined)
+            else:
+                voice_session["joined"] = False
+                try:
+                    voice_session["id"] = await asyncio.to_thread(sessions.create_session, "voice")
+                except Exception as exc:  # noqa: BLE001 - never block a turn on storage
+                    logger.warning("session_create_failed", error=str(exc))
+            voice_session["history"] = (
+                await text_runner.history_for(voice_session["id"])
+                if text_runner is not None and voice_session["id"] is not None
+                else history
+            )
+        turn_history: list[Message] = voice_session.get("history", history)
+        turn_history.append(Message(role="user", text=transcript))
         await _persist(voice_session["id"], "user", transcript)
+        await _broadcast_turn(voice_session["id"], "user", transcript)
 
-        tool_schemas = mcp.tool_schemas
+        tool_schemas = mcp.tool_schemas + proposals.TOOLS
         if vad is not None:
             tool_schemas = tool_schemas + [_END_CONVERSATION_TOOL]
         end_conversation = vad is not None and _looks_like_farewell(transcript)
 
         async with _turn_lock:
             _, ended_by_tool = await _execute_turn(
-                llm, mcp, history, tool_schemas, SYSTEM_PROMPT,
+                llm, mcp, turn_history, tool_schemas, SYSTEM_PROMPT,
                 voice_session["id"], speaker=speaker,
             )
         end_conversation = end_conversation or ended_by_tool
@@ -567,11 +746,13 @@ async def run_one_turn(
         await broadcast_state("idle")
         continuing = vad is not None and not end_conversation
         if not continuing and voice_session["id"] is not None:
-            try:
-                await asyncio.to_thread(sessions.end_session, voice_session["id"])
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("session_end_failed", error=str(exc))
+            if not voice_session.get("joined"):
+                try:
+                    await asyncio.to_thread(sessions.end_session, voice_session["id"])
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("session_end_failed", error=str(exc))
             voice_session["id"] = None
+            voice_session.pop("history", None)
         return continuing
     except Exception as exc:
         logger.warning("turn_failed", error=str(exc))
@@ -649,13 +830,20 @@ async def main() -> None:
         async with MCPManager() as mcp:
             logger.info("mesh_ready", tools=[t["name"] for t in mcp.tool_schemas])
             print("Mesh is ready. Ctrl+C to quit.")
-            hud_server.text_turn_handler = TextTurnRunner(llm, mcp).run
+            text_runner = TextTurnRunner(llm, mcp)
+            hud_server.text_turn_handler = text_runner.run
+            hud_server.review_actions = ReviewActions(mcp, text_runner)
+            hud_server.forget_histories = text_runner.forget_all
             hud_server.stop_speaking_handler = stop_speaking
             hud_server.mcp_status_provider = mcp.status_report
-            try:
-                await _greet_user(llm, speaker, history)
-            except Exception as exc:
-                logger.warning("greeting_failed", error=str(exc))
+            hud_server.cancel_turn_handler = cancel_turn
+            if settings.startup_greeting_enabled:
+                try:
+                    await _greet_user(llm, speaker, history)
+                except Exception as exc:
+                    logger.warning("greeting_failed", error=str(exc))
+            logger.info("conversation_loop_started")
+            asyncio.create_task(_backfill_titles(llm))
             conversation_active = False
             voice_session: dict = {"id": None}
             while True:
@@ -664,12 +852,16 @@ async def main() -> None:
                         llm, transcriber, mcp, speaker, history, vad, wake_word,
                         skip_trigger=conversation_active,
                         voice_session=voice_session,
+                        text_runner=text_runner,
                     )
                 except KeyboardInterrupt:
                     break
     finally:
         hud_server.text_turn_handler = None
+        hud_server.review_actions = None
+        hud_server.forget_histories = None
         hud_server.stop_speaking_handler = None
+        hud_server.cancel_turn_handler = None
         hud_server.mcp_status_provider = None
         if hud_task is not None:
             hud_task.cancel()
