@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/mj1306/MeshAI/compare/v0.3.2...v0.4.0) (2026-09-17)
+
+
+### Features
+
+* **console:** attachments, review queue, skills, voice controls ([#50](https://github.com/mj1306/MeshAI/issues/50)) ([83601e3](https://github.com/mj1306/MeshAI/commit/83601e3a06f881711b34e3ae0faa61cdd74d68bc))
+
 ## [0.3.2](https://github.com/mj1306/MeshAI/compare/v0.3.1...v0.3.2) (2026-09-15)
 
 
