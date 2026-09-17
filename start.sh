@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the Mesh backend and the HUD frontend together. Ctrl+C stops both.
+# Starts the Mesh backend and frontend together. Ctrl+C stops both.
 set -e
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,14 +15,14 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 uv sync
-(cd hud && npm install --no-audit --no-fund --loglevel=error)
+(cd frontend && npm install --no-audit --no-fund --loglevel=error)
 
 echo "Starting Mesh backend..."
 uv run python -m mesh &
 BACKEND_PID=$!
 
-echo "Starting Mesh HUD..."
-(cd hud && npx tauri dev) &
+echo "Starting Mesh frontend..."
+(cd frontend && npx tauri dev) &
 FRONTEND_PID=$!
 
 wait
