@@ -14,6 +14,9 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+uv sync
+(cd hud && npm install --no-audit --no-fund --loglevel=error)
+
 echo "Starting Mesh backend..."
 uv run python -m mesh &
 BACKEND_PID=$!
