@@ -46,6 +46,9 @@ logs/
 *.log
 models/
 .mesh_sessions.db*
+.mesh_uploads/
+.mesh_artifacts/
+.mesh_skills/
 
 # --- OS junk ---
 # Windows
@@ -69,3 +72,5 @@ $RECYCLE.BIN/
 *.local.md
 
 .claude/
+.claude/tools/
+tools/

@@ -1,3 +1,4 @@
+import base64
 from typing import AsyncIterator
 
 import anthropic
@@ -166,4 +167,18 @@ class ClaudeClient(LLMClient):
                 for call in message.tool_calls
             )
             return {"role": "assistant", "content": content}
+        if message.attachments:
+            content = []
+            for att in message.attachments:
+                if att.kind == "text":
+                    content.append({"type": "text", "text": att.as_text_block()})
+                    continue
+                source = {
+                    "type": "base64",
+                    "media_type": att.mime,
+                    "data": base64.b64encode(att.read_bytes()).decode("ascii"),
+                }
+                content.append({"type": "image" if att.kind == "image" else "document", "source": source})
+            content.append({"type": "text", "text": message.text or "See the attached files."})
+            return {"role": "user", "content": content}
         return {"role": message.role, "content": message.text or ""}
