@@ -1,6 +1,6 @@
 [project]
 name = "mesh"
-version = "0.3.2"
+version = "0.4.0"
 description = "Voice-driven laptop automation via MCP tools"
 requires-python = ">=3.12,<3.13"
 dependencies = [
