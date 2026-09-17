@@ -102,6 +102,7 @@ class MCPManager:
 
         self._config_path = config_path
         self._sessions_by_tool: dict[str, ClientSession] = {}
+        self._all_sessions_by_tool: dict[str, ClientSession] = {}
         self.tool_schemas: list[dict] = []
         # server name -> the tool names it advertised, filled in as each
         # server finishes its handshake.
@@ -133,6 +134,7 @@ class MCPManager:
             advertised.append(
                 {"name": tool.name, "description": tool.description or "", "enabled": enabled}
             )
+            self._all_sessions_by_tool[tool.name] = session
             if not enabled:
                 continue
             description = tool.description or ""
@@ -309,8 +311,8 @@ class MCPManager:
             )
         return report
 
-    async def call_tool(self, name: str, arguments: dict) -> str:
-        session = self._sessions_by_tool.get(name)
+    async def call_tool(self, name: str, arguments: dict, hidden: bool = False) -> str:
+        session = (self._all_sessions_by_tool if hidden else self._sessions_by_tool).get(name)
         if session is None:
             raise ValueError(f"No connected MCP server exposes tool '{name}'")
         try:

@@ -9,6 +9,7 @@ servers:
     script: mcp_servers/spotify/server.py
   gmail:
     script: mcp_servers/gmail/server.py
+    tools: [list_sent_emails]
   weather:
     script: mcp_servers/weather/server.py
   calendar:

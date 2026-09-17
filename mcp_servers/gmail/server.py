@@ -3,10 +3,15 @@ Gmail MCP Entry
 """
 
 import base64
+import mimetypes
+import re
 import time
+from email.mime.application import MIMEApplication
+from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.policy import default as strict_email_policy
 from email.utils import getaddresses
+from pathlib import Path
 
 import httpx
 from mcp.server.mcpserver import MCPServer
@@ -35,7 +40,8 @@ DRAFT_RATE_WINDOW_SECONDS = 3600
 #  the draft-only guarantee is enforced here in code,
 # not by the OAuth grant. Treat gmail_token_path
 # accordingly (it's a send-capable credential, not a harmless one).
-SCOPES = "https://www.googleapis.com/auth/gmail.compose"
+SCOPES = "https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.readonly"
+MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 
 _DRAFT_EMAIL_DESCRIPTION = (
     "Create a Gmail draft for the user to review and send themselves. This "
@@ -104,20 +110,36 @@ def _validate_email_fields(to: str, subject: str) -> str | None:
     return None
 
 
-def _build_raw_message(to: str, subject: str, body: str) -> str:
+def _build_raw_message(to: str, subject: str, body: str, attachments: list[str] | None = None) -> str:
     # Re-validated here, not just at the draft_email call site, so any
     # future caller of this function gets the same guarantee for free.
     validation_error = _validate_email_fields(to, subject)
     if validation_error:
         raise ValueError(validation_error)
-    message = MIMEText(body, _charset="utf-8", policy=strict_email_policy)
+    text = MIMEText(body, _charset="utf-8", policy=strict_email_policy)
+    if not attachments:
+        message = text
+    else:
+        message = MIMEMultipart()
+        message.attach(text)
+        for raw_path in attachments:
+            path = Path(raw_path)
+            if not path.is_file():
+                raise ValueError(f"Attachment not found: {path.name}")
+            if path.stat().st_size > MAX_ATTACHMENT_BYTES:
+                raise ValueError(f"Attachment too large: {path.name}")
+            mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            main, sub = mime.split("/", 1)
+            part = MIMEApplication(path.read_bytes(), _subtype=sub if main == "application" else "octet-stream")
+            part.add_header("Content-Disposition", "attachment", filename=path.name)
+            message.attach(part)
     message["to"] = to
     message["subject"] = subject
     return base64.urlsafe_b64encode(message.as_bytes()).decode()
 
 
 @mcp.tool(description=_DRAFT_EMAIL_DESCRIPTION)
-def draft_email(to: str, subject: str, body: str) -> str:
+def draft_email(to: str, subject: str, body: str, attachments: list[str] | None = None) -> str:
     """
     Create a Gmail draft for the user to review and send themselves.
 
@@ -125,6 +147,7 @@ def draft_email(to: str, subject: str, body: str) -> str:
         - to (str): recipient email address.
         - subject (str): email subject line.
         - body (str): plain-text email body.
+        - attachments (list[str], optional): paths of files on this machine to attach.
 
     Returns:
         - Success / error status message (str)
@@ -151,7 +174,7 @@ def draft_email(to: str, subject: str, body: str) -> str:
         return "Gmail login didn't complete. Please try again."
 
     try:
-        raw = _build_raw_message(to, subject, body)
+        raw = _build_raw_message(to, subject, body, attachments)
     except ValueError as exc:
         return str(exc)
 
@@ -165,6 +188,87 @@ def draft_email(to: str, subject: str, body: str) -> str:
         return _map_gmail_error(response.status_code, response.text)
 
     return f"Draft created for {to}: '{subject}'. Review and send it from Gmail."
+
+
+def _header(payload: dict, name: str) -> str:
+    for h in payload.get("headers", []):
+        if h.get("name", "").lower() == name.lower():
+            return h.get("value", "")
+    return ""
+
+
+def _text_body(payload: dict) -> str:
+    if payload.get("mimeType") == "text/plain" and payload.get("body", {}).get("data"):
+        return base64.urlsafe_b64decode(payload["body"]["data"]).decode("utf-8", "replace")
+    html = ""
+    for part in payload.get("parts", []) or []:
+        found = _text_body(part)
+        if found and part.get("mimeType") == "text/plain":
+            return found
+        if found and not html:
+            html = found
+    if payload.get("mimeType") == "text/html" and payload.get("body", {}).get("data"):
+        raw = base64.urlsafe_b64decode(payload["body"]["data"]).decode("utf-8", "replace")
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw)).strip()
+    return html
+
+
+_SENT_DESCRIPTION = (
+    "Read the user's most recent sent emails (subject, recipient, date, body), so their own "
+    "writing style can be learned. Read-only; nothing is modified."
+)
+
+
+@mcp.tool(description=_SENT_DESCRIPTION)
+def list_sent_emails(max_results: int = 20, query: str = "") -> str:
+    """
+    Args:
+        - max_results (int): how many recent sent emails, at most 50.
+        - query (str, optional): a Gmail search query to narrow them, e.g. 'newer_than:6m -re:'.
+    """
+    if _credentials_missing():
+        return NOT_CONFIGURED_MESSAGE
+    token, error = _oauth.get_access_token()
+    if error:
+        return error
+    if token is None:
+        return "Gmail login didn't complete. Please try again."
+    headers = {"Authorization": f"Bearer {token}"}
+    q = ("in:sent " + query).strip()
+    listing = httpx.get(
+        "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+        headers=headers,
+        params={"q": q, "maxResults": max(1, min(int(max_results), 50))},
+        timeout=15,
+    )
+    if listing.status_code == 403:
+        return ("Gmail denied reading mail. The login predates the read permission: delete "
+                f"{settings.gmail_token_path.name} in the Mesh folder and try again to sign in afresh.")
+    if listing.status_code != 200:
+        return _map_gmail_error(listing.status_code, listing.text)
+    ids = [m["id"] for m in listing.json().get("messages", [])]
+    if not ids:
+        return "No sent emails matched."
+    out = []
+    for mid in ids:
+        msg = httpx.get(
+            f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{mid}",
+            headers=headers, params={"format": "full"}, timeout=15,
+        )
+        if msg.status_code != 200:
+            continue
+        payload = msg.json().get("payload", {})
+        body = _text_body(payload)[:3000]
+        lines = [
+            "To: " + _header(payload, "To"),
+            "Date: " + _header(payload, "Date"),
+            "Subject: " + _header(payload, "Subject"),
+            "",
+            body,
+        ]
+        out.append(chr(10).join(lines))
+    separator = chr(10) * 2 + "=" * 40 + chr(10) * 2
+    return separator.join(out)
 
 
 if __name__ == "__main__":
