@@ -8,9 +8,8 @@ any error-level log line, any traceback on stderr, an unexpected
 warning, or the process dying before it's ready.
 
 What it deliberately can't cover: a real conversation. The wake word
-is disabled (no microphone on a runner) and the LLM key is a dummy, so
-the startup greeting is expected to fail - that one warning is
-allowed. Everything up to that point is the real thing.
+is disabled (no microphone on a runner) and the LLM key is a dummy.
+Everything up to the conversation loop is the real thing.
 
   uv run python scripts/ci/startup_smoke.py [--timeout 180]
 """
@@ -31,7 +30,7 @@ CONFIG_PATH = REPO_ROOT / "config" / "mcp_servers.yaml"
 CI_ENV = {
     "WAKE_WORD_ENABLED": "false",   # no microphone to listen on
     "LLM_PROVIDER": "claude",
-    "ANTHROPIC_API_KEY": "ci-dummy-key",  # greeting fails fast and predictably
+    "ANTHROPIC_API_KEY": "ci-dummy-key",  # never used, nothing talks to the model
     "HUD_SERVER_ENABLED": "true",
     "MCP_SKIP_REMOTE": "true",      # nobody here to complete a Google login
     "HF_HUB_VERBOSITY": "error",    # the Whisper download nags about having no HF token
@@ -49,9 +48,7 @@ ALLOWED_WARNINGS = {"greeting_failed"}
 # Third-party warnings that land in the log under their message text and
 # say nothing about Mesh: the HF Hub asking for a token on a runner.
 ALLOWED_WARNING_PREFIXES = ("Warning: You are sending unauthenticated requests to the HF Hub",)
-# Emitted after the greeting attempt; seeing either means startup ran
-# through to the conversation loop.
-GREETING_OUTCOMES = {"greeting_complete", "greeting_failed"}
+LOOP_STARTED = "conversation_loop_started"
 
 
 def read_new_lines(path: Path, offset: int) -> tuple[list[dict], int]:
@@ -127,7 +124,7 @@ def main() -> int:
                     if event in REQUIRED_EVENTS and event not in seen:
                         seen.add(event)
                         print(f"  {time.monotonic() - started:5.1f}s  {event}")
-                    if event in GREETING_OUTCOMES:
+                    if event == LOOP_STARTED:
                         greeting_done = True
                     if level == "error" or event == "turn_failed":
                         problems.append(f"{level}: {event} {rec.get('error', '')}".strip())
@@ -158,7 +155,7 @@ def main() -> int:
     if missing_servers:
         problems.append(f"MCP servers never connected: {missing_servers}")
     if "mesh_ready" in seen and not greeting_done:
-        problems.append("reached mesh_ready but the greeting never completed or failed")
+        problems.append("reached mesh_ready but the conversation loop never started")
 
     print(f"\nMCP servers connected: {sorted(connected)}")
     if skipped:
@@ -173,7 +170,7 @@ def main() -> int:
         return 1
 
     print(f"\nstartup OK in {time.monotonic() - started:.1f}s "
-          f"(models loaded, HUD server up, {len(connected)} MCP servers, greeting attempted)")
+          f"(models loaded, HUD server up, {len(connected)} MCP servers, loop started)")
     return 0
 
 

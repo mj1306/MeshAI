@@ -1,26 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
 import "./console.css";
 import sidebarIcon from "../assets/icons/sidebar.svg";
 import insightsIcon from "../assets/icons/insights.svg";
 import bookIcon from "../assets/icons/book.svg";
 import userIcon from "../assets/icons/user.svg";
 import settingsIcon from "../assets/icons/settings.svg";
-import { getMessages, listSessions, sendTurn, type SessionSummary } from "./api";
+import { deleteSession, getMessages, getReview, listSessions, sendTurn, uploadFile, type Attachment, type SessionSummary } from "./api";
+import { ConfirmButton } from "./ConfirmButton";
+import { SettingsView } from "./SettingsView";
+import { SkillsView } from "./SkillsView";
+import { AttachmentChip, type PendingAttachment } from "./AttachmentChip";
 import { useConsoleSocket, type TurnEvent } from "./useConsoleSocket";
 import { ChatView, type ChatMessage } from "./ChatView";
 import { VoiceOverlay, type VoicePhase } from "./VoiceOverlay";
 import { VoiceSphere } from "./VoiceSphere";
 import { ToolsView } from "./ToolsView";
+import { ReviewView } from "./ReviewView";
+import { ArtifactsView } from "./ArtifactsView";
 import { useSidebar } from "./useSidebar";
+import { WindowChrome } from "./WindowChrome";
 
 // sidebar + default state = Figma "UI/Default" (17:16)
 
 // mcp is built, the rest are blank for now
-type View = "chat" | "connections" | "mcp" | "insights" | "logs" | "settings";
+type View = "chat" | "connections" | "mcp" | "review" | "artifacts" | "skills" | "insights" | "logs" | "settings";
 
 const QUICK_ACCESS: { label: string; view: View }[] = [
   { label: "Chat", view: "chat" },
+  { label: "Review", view: "review" },
+  { label: "Artifacts", view: "artifacts" },
+  { label: "Skills", view: "skills" },
   { label: "Connections", view: "connections" },
   { label: "MCP", view: "mcp" },
 ];
@@ -29,7 +39,7 @@ const USER_NAME = "Mathew Joseph";
 // ?page=mcp etc
 function initialView(): View {
   const page = new URLSearchParams(window.location.search).get("page");
-  const known: View[] = ["chat", "connections", "mcp", "insights", "logs", "settings"];
+  const known: View[] = ["chat", "connections", "mcp", "review", "artifacts", "skills", "insights", "logs", "settings"];
   return known.includes(page as View) ? (page as View) : "chat";
 }
 
@@ -48,68 +58,156 @@ interface InputRowProps {
   draft: string;
   onDraft: (value: string) => void;
   onSend: () => void;
+  onCancel: () => void;
   onVoice: () => void;
   busy: boolean;
   hero: boolean;
   voiceState: Parameters<typeof VoiceSphere>[0]["state"];
   voiceButtonRef: React.RefObject<HTMLButtonElement | null>;
   voiceHidden: boolean;
+  attachments: PendingAttachment[];
+  onFiles: (files: File[]) => void;
+  onRemoveAttachment: (key: string) => void;
 }
 
-// pill + send + the voice button. typing disables voice, empty box disables send
 function InputRow({
   draft,
   onDraft,
   onSend,
+  onCancel,
   onVoice,
   busy,
   hero,
   voiceState,
   voiceButtonRef,
   voiceHidden,
+  attachments,
+  onFiles,
+  onRemoveAttachment,
 }: InputRowProps) {
   const hasText = draft.trim().length > 0;
+  const hasFiles = attachments.some((a) => a.uploaded);
+  const uploading = attachments.some((a) => !a.uploaded && !a.error);
+  const [dragOver, setDragOver] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "0px";
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 40;
+    const max = lineHeight * 9;
+    const next = Math.min(el.scrollHeight, max);
+    el.style.height = `${next}px`;
+    setOverflowing(el.scrollHeight > max);
+  }, [draft, hero]);
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      onSend();
+      if (!busy) onSend();
     }
+  }
+
+  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = Array.from(event.clipboardData.files);
+    if (files.length) {
+      event.preventDefault();
+      onFiles(files);
+    }
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragOver(false);
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length) onFiles(files);
   }
 
   return (
     <div className={`console-input-dock${hero ? " console-input-dock--hero" : ""}`}>
-      <div className="console-input-shell">
-        <textarea
-          className={`console-input${hero ? "" : " console-input--docked"}`}
-          data-node-id={hero ? "19:71" : undefined}
-          placeholder={hero ? "What’s on your mind?" : "Ask a follow-up…"}
-          value={draft}
-          onChange={(event) => onDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          spellCheck={false}
-          disabled={busy}
-          autoFocus={hero}
-        />
-        <button
-          type="button"
-          className="console-send"
-          aria-label="Send"
-          disabled={busy || !hasText}
-          onClick={onSend}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 19V5m0 0-6 6m6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+      <div
+        className="console-input-shell"
+        data-dragover={dragOver}
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes("Files")) {
+            event.preventDefault();
+            setDragOver(true);
+          }
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false);
+        }}
+        onDrop={onDrop}
+      >
+        <div className={`console-input-pill${hero ? "" : " console-input-pill--docked"}`}>
+          {attachments.length > 0 && (
+            <div className="console-attachments console-attachments--pending">
+              {attachments.map((a) => (
+                <AttachmentChip
+                  key={a.key}
+                  name={a.name}
+                  size={a.size}
+                  kind={a.kind}
+                  src={a.preview}
+                  state={a.error ? "error" : a.uploaded ? "ready" : "uploading"}
+                  error={a.error}
+                  onRemove={() => onRemoveAttachment(a.key)}
+                />
+              ))}
+            </div>
+          )}
+          <textarea
+            ref={textareaRef}
+            className="console-input"
+            data-overflow={overflowing}
+            rows={1}
+            data-node-id={hero ? "19:71" : undefined}
+            placeholder={hero ? "What’s on your mind?" : "Ask a follow-up…"}
+            value={draft}
+            onChange={(event) => onDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            spellCheck={false}
+            autoFocus={hero}
+          />
+          <div className="console-drop-hint" aria-hidden="true">Drop to attach</div>
+          {busy ? (
+            <button
+              type="button"
+              className="console-send"
+              data-stop="true"
+              aria-label="Stop generating"
+              title="Stop generating"
+              onClick={onCancel}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+              </svg>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="console-send"
+              aria-label="Send"
+              disabled={uploading || !(hasText || hasFiles)}
+              onClick={onSend}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 19V5m0 0-6 6m6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
       <button
         ref={voiceButtonRef}
         type="button"
         className="console-voice-button"
         aria-label="Talk to Mesh"
-        title={hasText ? "Clear the message to use voice" : "Talk to Mesh"}
-        disabled={busy || hasText}
+        title={hasText || attachments.length ? "Clear the message to use voice" : "Talk to Mesh"}
+        disabled={busy || hasText || attachments.length > 0}
         data-hidden={voiceHidden}
         onClick={onVoice}
       >
@@ -126,8 +224,43 @@ export function ConsoleView() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [activity, setActivity] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const addFiles = useCallback((files: File[]) => {
+    for (const file of files) {
+      const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+      setAttachments((prev) => [
+        ...prev,
+        { key, name: file.name, size: file.size, kind: null, preview, uploaded: null, error: null },
+      ]);
+      uploadFile(file)
+        .then((uploaded) =>
+          setAttachments((prev) =>
+            prev.map((a) => (a.key === key ? { ...a, uploaded, kind: uploaded.kind } : a)),
+          ),
+        )
+        .catch((error: unknown) =>
+          setAttachments((prev) =>
+            prev.map((a) =>
+              a.key === key
+                ? { ...a, error: error instanceof Error ? error.message : "Upload failed" }
+                : a,
+            ),
+          ),
+        );
+    }
+  }, []);
+
+  const removeAttachment = useCallback((key: string) => {
+    setAttachments((prev) => {
+      const gone = prev.find((a) => a.key === key);
+      if (gone?.preview) URL.revokeObjectURL(gone.preview);
+      return prev.filter((a) => a.key !== key);
+    });
+  }, []);
 
   const [voicePhase, setVoicePhase] = useState<VoicePhase | "off">("off");
   const [voiceOrigin, setVoiceOrigin] = useState<DOMRect | null>(null);
@@ -160,7 +293,7 @@ export function ConsoleView() {
     const sid = event.session_id;
     const voiceUp = voicePhaseRef.current !== "off" || voiceMinimizedRef.current;
 
-    if (voiceUp && sid && sid !== activeRef.current && voiceSessionRef.current === null) {
+    if (voiceUp && sid && voiceSessionRef.current === null) {
       voiceSessionRef.current = sid;
     }
     const fromVoice = sid !== null && sid === voiceSessionRef.current;
@@ -184,6 +317,10 @@ export function ConsoleView() {
     }
 
     if (event.event === "screen") return;
+    if (event.event === "user") {
+      setMessages((prev) => [...prev, { role: "user", text: event.text }]);
+      return;
+    }
     if (event.event === "tool") {
       setActivity(`Using ${event.text}…`);
       return;
@@ -198,6 +335,7 @@ export function ConsoleView() {
     setMessages((prev) => {
       const last = prev[prev.length - 1];
       if (last?.role === "assistant" && last.pending) {
+        if (event.event === "done" && !event.text) return prev.slice(0, -1);
         const updated = [...prev];
         updated[updated.length - 1] =
           event.event === "done"
@@ -205,6 +343,7 @@ export function ConsoleView() {
             : { role: "assistant", text: draft ?? last.text + event.text, pending: true };
         return updated;
       }
+      if (event.event === "done" && !event.text) return prev;
       return [
         ...prev,
         { role: "assistant", text: draft ?? event.text, pending: event.event !== "done" },
@@ -218,14 +357,39 @@ export function ConsoleView() {
     stateSource,
     spokenText,
     sessionsVersion,
+    reviewCounts,
+    reviewVersion,
+    setReviewCounts,
     connected,
     startListening,
     stopSpeaking,
+    cancelTurn,
+    setActiveSession,
   } = useConsoleSocket(onTurn);
+
+  useEffect(() => {
+    setActiveSession(activeSessionId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSessionId]);
 
   useEffect(() => {
     listSessions().then(setSessions).catch(() => setSessions([]));
   }, [sessionsVersion]);
+
+  useEffect(() => {
+    if (!connected) return;
+    getReview().then((r) => setReviewCounts(r.counts)).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected]);
+
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (deepLinked.current) return;
+    deepLinked.current = true;
+    const id = new URLSearchParams(window.location.search).get("session");
+    if (id) void openSession(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openSession = useCallback(async (id: string) => {
     setView("chat");
@@ -235,7 +399,11 @@ export function ConsoleView() {
     setActivity(null);
     let stored: ChatMessage[] = [];
     try {
-      stored = (await getMessages(id)).map((m) => ({ role: m.role, text: m.text }));
+      stored = (await getMessages(id)).map((m) => ({
+        role: m.role,
+        text: m.text,
+        attachments: m.attachments?.length ? m.attachments : undefined,
+      }));
     } catch {
       stored = [];
     }
@@ -334,6 +502,16 @@ export function ConsoleView() {
     if (id) void openSession(id);
   }, [openSession]);
 
+  async function removeSession(id: string) {
+    try {
+      await deleteSession(id);
+    } catch {
+      return;
+    }
+    if (activeRef.current === id) newChat();
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+  }
+
   // ---- typed turns ----
   function newChat() {
     setView("chat");
@@ -343,18 +521,24 @@ export function ConsoleView() {
     setMessages([]);
     setActivity(null);
     setDraft("");
+    setAttachments([]);
   }
 
   async function send() {
     const text = draft.trim();
-    if (!text || busy) return;
+    const ready = attachments.filter((a) => a.uploaded).map((a) => a.uploaded as Attachment);
+    if (busy || (!text && !ready.length) || attachments.some((a) => !a.uploaded && !a.error)) return;
     setDraft("");
+    setAttachments([]);
     setBusy(true);
     setActivity("Thinking…");
-    setMessages((prev) => [...prev, { role: "user", text }]);
+    setMessages((prev) => [
+      ...prev,
+      { role: "user", text, attachments: ready.length ? ready : undefined },
+    ]);
     if (activeRef.current === null) adoptNextRef.current = true;
     try {
-      const result = await sendTurn(text, activeRef.current);
+      const result = await sendTurn(text, activeRef.current, ready.map((a) => a.id));
       activeRef.current = result.session_id;
       adoptNextRef.current = false;
       setActiveSessionId(result.session_id);
@@ -391,12 +575,16 @@ export function ConsoleView() {
       draft={draft}
       onDraft={setDraft}
       onSend={() => void send()}
+      onCancel={cancelTurn}
       onVoice={voiceAside ? expandVoice : startListening}
       busy={busy}
       hero={hero}
       voiceState={state}
       voiceButtonRef={voiceButtonRef}
       voiceHidden={inVoice}
+      attachments={attachments}
+      onFiles={addFiles}
+      onRemoveAttachment={removeAttachment}
     />
   );
   const voiceBar = voiceAside && (
@@ -409,8 +597,12 @@ export function ConsoleView() {
             ? "Listening for a follow-up"
             : "Thinking"}
       </span>
-      {state === "speaking" && (
-        <button type="button" className="console-voice-bar-action" onClick={stopSpeaking}>
+      {(state === "speaking" || state === "thinking") && (
+        <button
+          type="button"
+          className="console-voice-bar-action"
+          onClick={state === "speaking" ? stopSpeaking : cancelTurn}
+        >
           Stop
         </button>
       )}
@@ -437,8 +629,8 @@ export function ConsoleView() {
         aria-hidden={!sidebarShown}
       >
         <div className="console-sidebar-inner">
-          <header className="console-header" data-node-id="19:82">
-            <span className="console-wordmark">Mesh</span>
+          <header className="console-header" data-node-id="19:82" data-tauri-drag-region>
+            <span className="console-wordmark" data-tauri-drag-region>Mesh</span>
             <button
               type="button"
               className="console-sidebar-toggle"
@@ -462,6 +654,12 @@ export function ConsoleView() {
                     onClick={target === "chat" ? newChat : () => setView(target)}
                   >
                     {label}
+                    {target === "review" && reviewCounts.emails > 0 && (
+                      <span className="console-item-count">{reviewCounts.emails}</span>
+                    )}
+                    {target === "artifacts" && reviewCounts.artifacts > 0 && (
+                      <span className="console-item-count">{reviewCounts.artifacts}</span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -471,16 +669,23 @@ export function ConsoleView() {
               <span className="console-section-label">Chats</span>
               <div className="console-list">
                 {sessions.map((session) => (
-                  <button
-                    key={session.id}
-                    type="button"
-                    className="console-item console-item--chat"
-                    data-active={session.id === activeSessionId}
-                    title={session.title}
-                    onClick={() => void openSession(session.id)}
-                  >
-                    {session.title || "Untitled"}
-                  </button>
+                  <div key={session.id} className="console-item-row" data-active={session.id === activeSessionId}>
+                    <button
+                      type="button"
+                      className="console-item console-item--chat"
+                      data-active={session.id === activeSessionId}
+                      title={session.title}
+                      onClick={() => void openSession(session.id)}
+                    >
+                      {session.title || "Untitled"}
+                    </button>
+                    <ConfirmButton
+                      compact
+                      label="×"
+                      confirmLabel="Delete?"
+                      onConfirm={() => void removeSession(session.id)}
+                    />
+                  </div>
                 ))}
                 {sessions.length === 0 && <div className="console-list-empty">No chats yet</div>}
               </div>
@@ -529,6 +734,8 @@ export function ConsoleView() {
         </div>
       </aside>
 
+      <WindowChrome />
+
       {sidebarShown && (
         <div
           className="console-sidebar-resizer"
@@ -552,6 +759,14 @@ export function ConsoleView() {
 
       {view === "mcp" ? (
         <ToolsView connected={connected} />
+      ) : view === "review" ? (
+        <ReviewView reviewVersion={reviewVersion} onOpenSession={(id) => void openSession(id)} />
+      ) : view === "artifacts" ? (
+        <ArtifactsView reviewVersion={reviewVersion} />
+      ) : view === "skills" ? (
+        <SkillsView />
+      ) : view === "settings" ? (
+        <SettingsView onWiped={newChat} />
       ) : view !== "chat" ? (
         blankPage
       ) : inChat ? (
@@ -582,6 +797,8 @@ export function ConsoleView() {
           onEntered={onVoiceEntered}
           onExited={onVoiceExited}
           onStopListening={startListening}
+          onStopSpeaking={stopSpeaking}
+          onCancel={cancelTurn}
           onMinimize={minimizeVoice}
         />
       )}

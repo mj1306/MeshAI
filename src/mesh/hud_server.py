@@ -1,15 +1,18 @@
 import asyncio
 import json
 import threading
+from pathlib import Path
 from collections.abc import Awaitable, Callable
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from mesh.core import skills
 from mesh.logging import get_logger
-from mesh.storage import sessions
+from mesh.storage import review, sessions, uploads
 
 logger = get_logger(__name__)
 
@@ -28,8 +31,12 @@ _clients: set[WebSocket] = set()
 listen_signal = threading.Event()
 
 # set by the orchestrator once everything is up
-text_turn_handler: Callable[[str, str], Awaitable[str]] | None = None
+text_turn_handler: Callable[[str, str, list[dict]], Awaitable[str]] | None = None
 stop_speaking_handler: Callable[[], None] | None = None
+cancel_turn_handler: Callable[[], None] | None = None
+review_actions: object | None = None
+forget_histories: Callable[[], None] | None = None
+active_session_id: str | None = None
 mcp_status_provider: Callable[[], list[dict]] | None = None
 
 
@@ -57,6 +64,14 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 logger.info("stop_speaking_received")
                 if stop_speaking_handler is not None:
                     stop_speaking_handler()
+            elif message.get("type") == "cancel_turn":
+                logger.info("cancel_turn_received")
+                if cancel_turn_handler is not None:
+                    cancel_turn_handler()
+            elif message.get("type") == "active_session":
+                global active_session_id
+                sid = message.get("session_id")
+                active_session_id = sid if isinstance(sid, str) and sid else None
     except WebSocketDisconnect:
         pass
     finally:
@@ -121,6 +136,25 @@ async def api_delete_session(session_id: str) -> dict:
 class TurnRequest(BaseModel):
     text: str
     session_id: str | None = None
+    attachments: list[str] = []
+
+
+@app.post("/api/uploads")
+async def api_upload(request: Request, name: str) -> dict:
+    data = await request.body()
+    mime = uploads.guess_mime(name, request.headers.get("content-type"))
+    try:
+        return await asyncio.to_thread(uploads.save, name, mime, data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/uploads/{upload_id}")
+async def api_get_upload(upload_id: str) -> FileResponse:
+    info = await asyncio.to_thread(uploads.get, upload_id)
+    if info is None:
+        raise HTTPException(status_code=404, detail="No such upload")
+    return FileResponse(info["path"], media_type=info["mime"], filename=info["name"])
 
 
 @app.post("/api/turn")
@@ -129,7 +163,13 @@ async def api_turn(request: TurnRequest) -> dict:
     if text_turn_handler is None:
         raise HTTPException(status_code=503, detail="Mesh is still starting up")
     text = request.text.strip()
-    if not text:
+    attachments = []
+    for upload_id in request.attachments:
+        info = await asyncio.to_thread(uploads.get, upload_id)
+        if info is None:
+            raise HTTPException(status_code=400, detail="An attachment is missing, drop it again")
+        attachments.append({k: info[k] for k in ("id", "name", "mime", "kind", "size")})
+    if not text and not attachments:
         raise HTTPException(status_code=400, detail="Empty message")
 
     session_id = request.session_id
@@ -137,11 +177,245 @@ async def api_turn(request: TurnRequest) -> dict:
         session_id = await asyncio.to_thread(sessions.create_session, "text")
 
     try:
-        reply = await text_turn_handler(session_id, text)
+        reply = await text_turn_handler(session_id, text, attachments)
     except Exception as exc:  # noqa: BLE001 - surfaced to the client as a 500 with detail
         logger.warning("api_turn_failed", error=str(exc))
         raise HTTPException(status_code=500, detail="The turn failed; see logs") from exc
     return {"session_id": session_id, "text": reply}
+
+
+
+def _review_counts() -> dict:
+    return review.counts()
+
+
+async def _notify_review() -> None:
+    await broadcast({"type": "review_changed", "counts": await asyncio.to_thread(_review_counts)})
+
+
+@app.get("/api/review")
+async def api_review() -> dict:
+    proposals, artifacts, counts = await asyncio.gather(
+        asyncio.to_thread(review.list_proposals),
+        asyncio.to_thread(review.list_artifacts),
+        asyncio.to_thread(_review_counts),
+    )
+    return {"counts": counts, "proposals": proposals, "artifacts": artifacts}
+
+
+class ProposalEdit(BaseModel):
+    to: str | None = None
+    subject: str | None = None
+    body: str | None = None
+    note: str | None = None
+    attachments: list[str] | None = None
+
+
+@app.patch("/api/review/{proposal_id}")
+async def api_review_edit(proposal_id: str, edit: ProposalEdit) -> dict:
+    fields = {k: v for k, v in edit.model_dump().items() if v is not None}
+    p = await asyncio.to_thread(review.update_proposal, proposal_id, fields)
+    if p is None:
+        raise HTTPException(status_code=404, detail="No such proposal")
+    return p
+
+
+@app.post("/api/review/{proposal_id}/approve")
+async def api_review_approve(proposal_id: str, edit: ProposalEdit) -> dict:
+    if review_actions is None:
+        raise HTTPException(status_code=503, detail="Mesh is still starting up")
+    fields = {k: v for k, v in edit.model_dump().items() if v is not None}
+    try:
+        return await review_actions.approve_email(proposal_id, fields)  # type: ignore[attr-defined]
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/review/{proposal_id}/discard")
+async def api_review_discard(proposal_id: str) -> dict:
+    p = await asyncio.to_thread(review.update_proposal, proposal_id, {"status": "discarded"})
+    if p is None:
+        raise HTTPException(status_code=404, detail="No such proposal")
+    await _notify_review()
+    return p
+
+
+class ReviseRequest(BaseModel):
+    note: str
+
+
+@app.post("/api/review/{proposal_id}/revise")
+async def api_review_revise(proposal_id: str, req: ReviseRequest) -> dict:
+    if review_actions is None:
+        raise HTTPException(status_code=503, detail="Mesh is still starting up")
+    try:
+        text = await review_actions.revise(proposal_id, req.note.strip())  # type: ignore[attr-defined]
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"text": text}
+
+
+class ArtifactCreate(BaseModel):
+    kind: str
+    title: str
+    filename: str
+    content: str
+    note: str = ""
+
+
+class ArtifactEdit(BaseModel):
+    title: str | None = None
+    content: str | None = None
+    note: str | None = None
+
+
+@app.post("/api/artifacts")
+async def api_artifact_create(req: ArtifactCreate) -> dict:
+    if req.kind not in ("document", "note"):
+        raise HTTPException(status_code=400, detail="kind must be document or note")
+    a = await asyncio.to_thread(
+        review.add_artifact, None, req.kind, req.title, req.filename, req.content, req.note, None, "approved"
+    )
+    await _notify_review()
+    if review.is_tex(a):
+        asyncio.create_task(_compile_artifact(a["id"]))
+    return a
+
+
+async def _compile_artifact(artifact_id: str) -> None:
+    a = await asyncio.to_thread(review.get_artifact, artifact_id)
+    if a is not None:
+        _, err = await asyncio.to_thread(review.ensure_pdf, a)
+        if err:
+            logger.warning("artifact_pdf_failed", artifact_id=artifact_id, error=err)
+        await _notify_review()
+
+
+@app.get("/api/artifacts/{artifact_id}/pdf")
+async def api_artifact_pdf(artifact_id: str) -> FileResponse:
+    a = await asyncio.to_thread(review.get_artifact, artifact_id)
+    if a is None:
+        raise HTTPException(status_code=404, detail="No such artifact")
+    path, err = await asyncio.to_thread(review.ensure_pdf, a)
+    if path is None:
+        raise HTTPException(status_code=422, detail=f"Couldn't compile to PDF: {err}")
+    return FileResponse(path, media_type="application/pdf", filename=Path(a["filename"]).stem + ".pdf")
+
+
+@app.get("/api/artifacts/{artifact_id}")
+async def api_artifact(artifact_id: str) -> dict:
+    a = await asyncio.to_thread(review.get_artifact, artifact_id)
+    if a is None:
+        raise HTTPException(status_code=404, detail="No such artifact")
+    parent = await asyncio.to_thread(review.get_artifact, a["parent_id"]) if a["parent_id"] else None
+    return {**a, "parent": parent, "pdf_ready": await asyncio.to_thread(review.pdf_ready, a), "is_tex": review.is_tex(a)}
+
+
+@app.patch("/api/artifacts/{artifact_id}")
+async def api_artifact_edit(artifact_id: str, edit: ArtifactEdit) -> dict:
+    fields = {k: v for k, v in edit.model_dump().items() if v is not None}
+    a = await asyncio.to_thread(review.update_artifact, artifact_id, fields)
+    if a is None:
+        raise HTTPException(status_code=404, detail="No such artifact")
+    await _notify_review()
+    if "content" in fields and review.is_tex(a):
+        asyncio.create_task(_compile_artifact(a["id"]))
+    return a
+
+
+@app.post("/api/artifacts/{artifact_id}/approve")
+async def api_artifact_approve(artifact_id: str) -> dict:
+    a = await asyncio.to_thread(review.update_artifact, artifact_id, {"status": "approved"})
+    if a is None:
+        raise HTTPException(status_code=404, detail="No such artifact")
+    await _notify_review()
+    return a
+
+
+@app.post("/api/artifacts/{artifact_id}/discard")
+async def api_artifact_discard(artifact_id: str) -> dict:
+    a = await asyncio.to_thread(review.update_artifact, artifact_id, {"status": "discarded"})
+    if a is None:
+        raise HTTPException(status_code=404, detail="No such artifact")
+    await _notify_review()
+    return a
+
+
+@app.delete("/api/review/{proposal_id}")
+async def api_review_delete(proposal_id: str) -> dict:
+    await asyncio.to_thread(review.delete_proposal, proposal_id)
+    await _notify_review()
+    return {"ok": True}
+
+
+@app.delete("/api/artifacts/{artifact_id}")
+async def api_artifact_delete(artifact_id: str) -> dict:
+    await asyncio.to_thread(review.delete_artifact, artifact_id)
+    await _notify_review()
+    return {"ok": True}
+
+
+class WipeRequest(BaseModel):
+    confirm: str
+
+
+@app.post("/api/data/wipe")
+async def api_wipe(req: WipeRequest) -> dict:
+    if req.confirm != "DELETE":
+        raise HTTPException(status_code=400, detail="Type DELETE to confirm")
+    await asyncio.to_thread(sessions.wipe)
+    await asyncio.to_thread(review.wipe)
+    await asyncio.to_thread(uploads.wipe)
+    if forget_histories is not None:
+        forget_histories()
+    logger.info("data_wiped")
+    await broadcast({"type": "sessions_changed"})
+    await _notify_review()
+    return {"ok": True}
+
+
+@app.get("/api/artifacts/{artifact_id}/download")
+async def api_artifact_download(artifact_id: str) -> FileResponse:
+    a = await asyncio.to_thread(review.get_artifact, artifact_id)
+    if a is None:
+        raise HTTPException(status_code=404, detail="No such artifact")
+    return FileResponse(review.artifact_path(a), filename=a["filename"])
+
+
+# ---- skills ----
+
+@app.get("/api/skills")
+async def api_skills() -> list[dict]:
+    return await asyncio.to_thread(skills.listing)
+
+
+@app.get("/api/skills/{name}")
+async def api_skill(name: str) -> dict:
+    content = await asyncio.to_thread(skills.raw, name)
+    if content is None:
+        raise HTTPException(status_code=404, detail="No such skill")
+    return {"name": name, "content": content}
+
+
+class SkillBody(BaseModel):
+    content: str
+
+
+@app.put("/api/skills/{name}")
+async def api_skill_save(name: str, body: SkillBody) -> dict:
+    try:
+        return await asyncio.to_thread(skills.save_user, name, body.content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/skills/{name}")
+async def api_skill_delete(name: str) -> dict:
+    try:
+        await asyncio.to_thread(skills.delete_user, name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True}
 
 
 async def run_hud_server(host: str, port: int) -> None:

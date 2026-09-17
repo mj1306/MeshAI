@@ -12,10 +12,36 @@ export interface SessionSummary {
   message_count: number;
 }
 
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  kind: "image" | "pdf" | "text";
+}
+
 export interface StoredMessage {
   role: "user" | "assistant";
   text: string;
   created_at: string;
+  attachments: Attachment[];
+}
+
+export function uploadUrl(id: string): string {
+  return `${API}/api/uploads/${id}`;
+}
+
+export async function uploadFile(file: File): Promise<Attachment> {
+  const res = await fetch(`${API}/api/uploads?name=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(detail.detail ?? `upload failed: ${res.status}`);
+  }
+  return res.json();
 }
 
 export async function listSessions(): Promise<SessionSummary[]> {
@@ -68,15 +94,156 @@ export async function getMcpStatus(): Promise<{ ready: boolean; servers: ServerR
 export async function sendTurn(
   text: string,
   sessionId: string | null,
+  attachments: string[] = [],
 ): Promise<{ session_id: string; text: string }> {
   const res = await fetch(`${API}/api/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, session_id: sessionId }),
+    body: JSON.stringify({ text, session_id: sessionId, attachments }),
   });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
     throw new Error(detail.detail ?? `turn failed: ${res.status}`);
   }
   return res.json();
+}
+
+
+export type ProposalStatus = "proposed" | "approved" | "discarded" | "superseded";
+
+export interface Proposal {
+  id: string;
+  seq: number;
+  session_id: string | null;
+  status: ProposalStatus;
+  to: string;
+  subject: string;
+  body: string;
+  note: string;
+  attachments: string[];
+  result: { message: string; ok: boolean } | null;
+  supersedes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ArtifactKind = "document" | "note";
+export type ArtifactStatus = "proposed" | "approved" | "discarded";
+
+export interface ArtifactMeta {
+  id: string;
+  seq: number;
+  session_id: string | null;
+  kind: ArtifactKind;
+  status: ArtifactStatus;
+  title: string;
+  filename: string;
+  note: string;
+  parent_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ArtifactFull extends ArtifactMeta {
+  content: string;
+  parent: (ArtifactMeta & { content: string }) | null;
+  is_tex: boolean;
+  pdf_ready: boolean;
+}
+
+export interface ReviewCounts {
+  emails: number;
+  artifacts: number;
+}
+
+async function json<T>(res: Response, what: string): Promise<T> {
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(detail.detail ?? `${what}: ${res.status}`);
+  }
+  return res.json();
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+export async function getReview(): Promise<{ counts: ReviewCounts; proposals: Proposal[]; artifacts: ArtifactMeta[] }> {
+  return json(await fetch(`${API}/api/review`), "review");
+}
+
+export type ProposalEdit = Partial<Pick<Proposal, "to" | "subject" | "body" | "note" | "attachments">>;
+
+export async function editProposal(id: string, edit: ProposalEdit): Promise<Proposal> {
+  return json(await fetch(`${API}/api/review/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(edit) }), "edit");
+}
+
+export async function approveProposal(id: string, edit: ProposalEdit): Promise<Proposal> {
+  return json(await fetch(`${API}/api/review/${id}/approve`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(edit) }), "approve");
+}
+
+export async function discardProposal(id: string): Promise<Proposal> {
+  return json(await fetch(`${API}/api/review/${id}/discard`, { method: "POST" }), "discard");
+}
+
+export async function reviseProposal(id: string, note: string): Promise<{ text: string }> {
+  return json(await fetch(`${API}/api/review/${id}/revise`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ note }) }), "revise");
+}
+
+export async function getArtifact(id: string): Promise<ArtifactFull> {
+  return json(await fetch(`${API}/api/artifacts/${id}`), "artifact");
+}
+
+export async function createArtifact(a: { kind: ArtifactKind; title: string; filename: string; content: string; note?: string }): Promise<ArtifactMeta> {
+  return json(await fetch(`${API}/api/artifacts`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(a) }), "create artifact");
+}
+
+export async function editArtifact(id: string, edit: { title?: string; content?: string; note?: string }): Promise<ArtifactMeta> {
+  return json(await fetch(`${API}/api/artifacts/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(edit) }), "edit artifact");
+}
+
+export async function setArtifactStatus(id: string, action: "approve" | "discard"): Promise<ArtifactMeta> {
+  return json(await fetch(`${API}/api/artifacts/${id}/${action}`, { method: "POST" }), action);
+}
+
+export async function deleteProposal(id: string): Promise<void> {
+  await json(await fetch(`${API}/api/review/${id}`, { method: "DELETE" }), "delete");
+}
+
+export async function deleteArtifact(id: string): Promise<void> {
+  await json(await fetch(`${API}/api/artifacts/${id}`, { method: "DELETE" }), "delete");
+}
+
+export async function wipeAllData(): Promise<void> {
+  await json(await fetch(`${API}/api/data/wipe`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ confirm: "DELETE" }) }), "wipe");
+}
+
+export interface SkillMeta {
+  name: string;
+  description: string;
+  body: string;
+  source: "builtin" | "user";
+  path: string;
+}
+
+export async function listSkills(): Promise<SkillMeta[]> {
+  return json(await fetch(`${API}/api/skills`), "skills");
+}
+
+export async function getSkill(name: string): Promise<{ name: string; content: string }> {
+  return json(await fetch(`${API}/api/skills/${encodeURIComponent(name)}`), "skill");
+}
+
+export async function saveSkill(name: string, content: string): Promise<SkillMeta> {
+  return json(await fetch(`${API}/api/skills/${encodeURIComponent(name)}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ content }) }), "save skill");
+}
+
+export async function deleteSkill(name: string): Promise<void> {
+  await json(await fetch(`${API}/api/skills/${encodeURIComponent(name)}`, { method: "DELETE" }), "delete skill");
+}
+
+export function artifactDownloadUrl(id: string): string {
+  return `${API}/api/artifacts/${id}/download`;
+}
+
+export function artifactPdfUrl(id: string): string {
+  return `${API}/api/artifacts/${id}/pdf`;
 }
