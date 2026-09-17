@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     claude_web_search_max_uses: int = 5
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-flash-latest"
+    gemini_web_search_enabled: bool = True
     whisper_model_size: str = "small"
     tts_model_path: Path = REPO_ROOT / "models" / "kokoro" / "kokoro-v1.0.onnx"
     tts_voices_path: Path = REPO_ROOT / "models" / "kokoro" / "voices-v1.0.bin"
@@ -49,6 +50,9 @@ class Settings(BaseSettings):
     tv_device_name: str | None = None
     # Conversation history for the console's sidebar (voice and typed).
     sessions_db_path: Path = REPO_ROOT / ".mesh_sessions.db"
+    uploads_dir: Path = REPO_ROOT / ".mesh_uploads"
+    artifacts_dir: Path = REPO_ROOT / ".mesh_artifacts"
+    skills_dir: Path = REPO_ROOT / ".mesh_skills"
     # Skip remote (url:) MCP servers at startup. For CI, where nobody can
     # complete an OAuth login; local servers still start and are checked.
     mcp_skip_remote: bool = False
@@ -56,6 +60,7 @@ class Settings(BaseSettings):
     hud_server_host: str = "127.0.0.1"
     hud_server_port: int = 8765
     wake_word_enabled: bool = True
+    startup_greeting_enabled: bool = False
     wake_word_model_dir: Path = REPO_ROOT / "models" / "openwakeword"
     wake_word_name: str = "hey_jarvis_v0.1"
     wake_word_threshold: float = 0.5
