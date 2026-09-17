@@ -56,7 +56,7 @@
   description: "Turn loop, state machine (src/mesh/core)"
 - name: "area: hud"
   color: "5319e7"
-  description: "Tauri + React floating widget (hud/)"
+  description: "Tauri + React app (frontend/)"
 - name: "area: config"
   color: "5319e7"
   description: "Settings, .env, mcp_servers.yaml"
