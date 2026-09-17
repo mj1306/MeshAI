@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import AsyncIterator, Literal
 
 
@@ -14,6 +15,25 @@ class ToolCall:
 class ToolResult:
     tool_call_id: str
     content: str
+
+
+@dataclass
+class Attachment:
+    name: str
+    mime: str
+    path: str
+    kind: Literal["image", "pdf", "text"]
+
+    def read_bytes(self) -> bytes:
+        with open(self.path, "rb") as f:
+            return f.read()
+
+    def as_text_block(self) -> str:
+        try:
+            body = Path(self.path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            body = "(file is no longer available)"
+        return f'<file name="{self.name}">\n{body}\n</file>'
 
 
 @dataclass
@@ -36,6 +56,7 @@ class Message:
     tool_calls: list[ToolCall] = field(default_factory=list)
     tool_results: list[ToolResult] = field(default_factory=list)
     provider_raw: object | None = None
+    attachments: list[Attachment] = field(default_factory=list)
 
 
 @dataclass
