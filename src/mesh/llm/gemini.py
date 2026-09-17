@@ -3,6 +3,7 @@ from typing import AsyncIterator
 from google import genai
 from google.genai import types
 
+from mesh.logging import get_logger
 from mesh.llm.base import (
     LLMClient,
     LLMResponse,
@@ -13,6 +14,8 @@ from mesh.llm.base import (
     ToolCall,
     Usage,
 )
+
+logger = get_logger(__name__)
 
 
 def _usage_from(usage_metadata) -> Usage | None:
@@ -26,24 +29,45 @@ def _usage_from(usage_metadata) -> Usage | None:
 
 
 class GeminiClient(LLMClient):
-    def __init__(self, api_key: str, model: str) -> None:
+    def __init__(self, api_key: str, model: str, web_search_enabled: bool = True) -> None:
         self._client = genai.Client(api_key=api_key)
         self._model = model
+        self._web_search_enabled = web_search_enabled
+
+    def _gemini_tools(self, tools: list[dict]) -> list[types.Tool]:
+        result: list[types.Tool] = []
+        if self._web_search_enabled:
+            result.append(types.Tool(google_search=types.GoogleSearch()))
+        if tools:
+            result.append(
+                types.Tool(
+                    function_declarations=[
+                        types.FunctionDeclaration(
+                            name=tool["name"],
+                            description=tool["description"],
+                            parameters_json_schema=tool["input_schema"],
+                        )
+                        for tool in tools
+                    ]
+                )
+            )
+        return result
+
+    def _config(self, system: str, tools: list[dict], dynamic_context: str) -> types.GenerateContentConfig:
+        return types.GenerateContentConfig(
+            system_instruction=self._system_instruction(system, dynamic_context),
+            tools=self._gemini_tools(tools),
+            tool_config=types.ToolConfig(include_server_side_tool_invocations=True)
+            if self._web_search_enabled
+            else None,
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        )
 
     @staticmethod
-    def _gemini_tools(tools: list[dict]) -> list[types.Tool]:
-        return [
-            types.Tool(
-                function_declarations=[
-                    types.FunctionDeclaration(
-                        name=tool["name"],
-                        description=tool["description"],
-                        parameters_json_schema=tool["input_schema"],
-                    )
-                    for tool in tools
-                ]
-            )
-        ]
+    def _log_searches(candidate) -> None:
+        gm = getattr(candidate, "grounding_metadata", None)
+        if gm is not None and gm.web_search_queries:
+            logger.info("gemini_web_search", queries=list(gm.web_search_queries))
 
     @staticmethod
     def _system_instruction(system: str, dynamic_context: str) -> str:
@@ -56,13 +80,14 @@ class GeminiClient(LLMClient):
         response = await self._client.aio.models.generate_content(
             model=self._model,
             contents=[self._to_wire(message) for message in history],
-            config=types.GenerateContentConfig(
-                system_instruction=self._system_instruction(system, dynamic_context),
-                tools=self._gemini_tools(tools),
-            ),
+            config=self._config(system, tools, dynamic_context),
         )
-
-        text = response.text or ""
+        parts = []
+        if response.candidates:
+            self._log_searches(response.candidates[0])
+            if response.candidates[0].content:
+                parts = response.candidates[0].content.parts or []
+        text = "".join(p.text for p in parts if p.text and not p.thought)
         tool_calls = [
             # Gemini has no independent call id, only a function name - it
             # correlates results by name/position, not id, so the name
@@ -90,29 +115,40 @@ class GeminiClient(LLMClient):
         stream = await self._client.aio.models.generate_content_stream(
             model=self._model,
             contents=[self._to_wire(message) for message in history],
-            config=types.GenerateContentConfig(
-                system_instruction=self._system_instruction(system, dynamic_context),
-                tools=self._gemini_tools(tools),
-            ),
+            config=self._config(system, tools, dynamic_context),
         )
 
-        text_chunks: list[str] = []
+        raw_parts: list[types.Part] = []
+        text_buffer: list[str] = []
         function_call_parts: list[types.Part] = []
         usage_metadata = None
+        last_candidate = None
+
+        def flush_text() -> None:
+            if text_buffer:
+                raw_parts.append(types.Part.from_text(text="".join(text_buffer)))
+                text_buffer.clear()
 
         async for chunk in stream:
-            if chunk.text:
-                text_chunks.append(chunk.text)
-                yield TextDelta(chunk.text)
             if chunk.candidates and chunk.candidates[0].content:
+                last_candidate = chunk.candidates[0]
                 for part in chunk.candidates[0].content.parts or []:
+                    if part.text and not part.thought:
+                        text_buffer.append(part.text)
+                        yield TextDelta(part.text)
+                        continue
+                    flush_text()
+                    raw_parts.append(part)
                     if part.function_call is not None:
                         function_call_parts.append(part)
             # usage is cumulative per chunk, last one wins
             if chunk.usage_metadata is not None:
                 usage_metadata = chunk.usage_metadata
+        flush_text()
+        if last_candidate is not None:
+            self._log_searches(last_candidate)
 
-        text = "".join(text_chunks)
+        text = "".join(p.text for p in raw_parts if p.text and not p.thought)
         tool_calls = [
             ToolCall(
                 id=part.function_call.name,
@@ -121,14 +157,7 @@ class GeminiClient(LLMClient):
             )
             for part in function_call_parts
         ]
-
-        response_parts: list[types.Part] = []
-        if text:
-            response_parts.append(types.Part.from_text(text=text))
-        response_parts.extend(function_call_parts)
-        provider_raw = (
-            types.Content(role="model", parts=response_parts) if response_parts else None
-        )
+        provider_raw = types.Content(role="model", parts=raw_parts) if raw_parts else None
 
         yield StreamComplete(
             LLMResponse(
@@ -168,6 +197,15 @@ class GeminiClient(LLMClient):
                 for call in message.tool_calls
             )
             return types.Content(role="model", parts=parts)
+        if message.attachments:
+            parts = []
+            for att in message.attachments:
+                if att.kind == "text":
+                    parts.append(types.Part.from_text(text=att.as_text_block()))
+                else:
+                    parts.append(types.Part.from_bytes(data=att.read_bytes(), mime_type=att.mime))
+            parts.append(types.Part.from_text(text=message.text or "See the attached files."))
+            return types.Content(role="user", parts=parts)
         return types.Content(
             role="user" if message.role == "user" else "model",
             parts=[types.Part.from_text(text=message.text or "")],
