@@ -124,7 +124,7 @@
   height: 100%;
 }
 
-/* Header (19:82): 99 tall, 30 side padding, wordmark Bold 48 */
+/* Header (19:82): 99 tall, 30 side padding. wordmark 48 in the file, 42 here */
 .console-header {
   display: flex;
   align-items: center;
@@ -136,7 +136,7 @@
 }
 .console-wordmark {
   font-weight: 700;
-  font-size: calc(48 * var(--u));
+  font-size: calc(42 * var(--u));
   line-height: normal;
 }
 .console-sidebar-toggle {
@@ -174,7 +174,7 @@
 }
 .console-section-label {
   font-weight: 600;
-  font-size: calc(20 * var(--u));
+  font-size: calc(18 * var(--u));
   line-height: normal;
   color: var(--console-text-dim);
 }
@@ -183,12 +183,12 @@
   flex-direction: column;
   width: 100%;
 }
-/* Item (21:129 etc): 53 tall, radius 10, SemiBold 25; hover = solid surface */
+/* Item (21:129 etc): 53 tall / SemiBold 25 in the file, 46 / 22 here (a step under the 24 body) */
 .console-item {
   display: flex;
   align-items: center;
   width: 100%;
-  height: calc(53 * var(--u));
+  height: calc(46 * var(--u));
   padding: calc(5 * var(--u)) 0 calc(6 * var(--u)) calc(10 * var(--u));
   border: 0;
   border-radius: calc(10 * var(--u));
@@ -196,7 +196,7 @@
   color: var(--console-text);
   font-family: inherit;
   font-weight: 600;
-  font-size: calc(25 * var(--u));
+  font-size: calc(22 * var(--u));
   line-height: normal;
   text-align: left;
   cursor: pointer;
@@ -209,7 +209,7 @@
   background: var(--console-surface);
 }
 
-/* Footer (26:135): three 71-tall rows, 1px dividers */
+/* Footer (26:135): three rows, 1px dividers. 71 tall in the file, 62 here */
 .console-footer {
   display: flex;
   flex-direction: column;
@@ -221,14 +221,14 @@
   align-items: center;
   gap: calc(10 * var(--u));
   width: 100%;
-  height: calc(71 * var(--u));
+  height: calc(62 * var(--u));
   padding: calc(5 * var(--u)) 0 calc(6 * var(--u)) calc(30 * var(--u));
   border: 0;
   background: transparent;
   color: var(--console-text);
   font-family: inherit;
   font-weight: 600;
-  font-size: calc(25 * var(--u));
+  font-size: calc(22 * var(--u));
   line-height: normal;
   text-align: left;
   cursor: pointer;
@@ -250,8 +250,8 @@
 .console-footer-icon {
   display: block;
   flex-shrink: 0;
-  width: calc(35 * var(--u));
-  height: calc(35 * var(--u));
+  width: calc(31 * var(--u));
+  height: calc(31 * var(--u));
 }
 .console-footer-icon img {
   display: block;
@@ -282,7 +282,7 @@
 .console-greet {
   margin: 0;
   font-weight: 600;
-  font-size: calc(64 * var(--u));
+  font-size: calc(56 * var(--u));
   line-height: normal;
   text-align: center;
   white-space: nowrap;
@@ -292,9 +292,9 @@
   display: flex;
   flex-direction: column;
   width: calc(1069 * var(--u));
-  min-height: calc(192 * var(--u));
-  padding: calc(35 * var(--u)) calc(32 * var(--u)) calc(28 * var(--u)) calc(50 * var(--u));
-  border-radius: calc(70 * var(--u));
+  min-height: calc(172 * var(--u));
+  padding: calc(30 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u)) calc(44 * var(--u));
+  border-radius: calc(62 * var(--u));
   background: var(--console-surface);
 }
 .console-input {
@@ -306,8 +306,8 @@
   color: var(--console-text);
   font-family: inherit;
   font-weight: 600;
-  font-size: calc(32 * var(--u));
-  line-height: 1.3;
+  font-size: calc(26 * var(--u));
+  line-height: 1.35;
   resize: none;
   outline: none;
   user-select: text;
@@ -341,7 +341,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  line-height: calc(42 * var(--u));
+  line-height: calc(36 * var(--u));
 }
 .console-item[data-active="true"],
 .console-footer-row[data-active="true"] {
@@ -357,7 +357,7 @@
 .console-list-empty {
   padding: calc(5 * var(--u)) 0 calc(6 * var(--u)) calc(20 * var(--u));
   font-weight: 500;
-  font-size: calc(22 * var(--u));
+  font-size: calc(20 * var(--u));
   color: var(--console-text-dim);
 }
 .console-icon-button {
@@ -438,18 +438,18 @@
 .console-msg--user {
   align-self: flex-end;
   max-width: 78%;
-  padding: calc(22 * var(--u)) calc(36 * var(--u));
-  border-radius: calc(40 * var(--u));
+  padding: calc(18 * var(--u)) calc(30 * var(--u));
+  border-radius: calc(34 * var(--u));
   background: var(--console-surface);
   font-weight: 500;
-  font-size: calc(26 * var(--u));
+  font-size: calc(24 * var(--u));
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .console-msg--assistant {
   font-weight: 400;
-  font-size: calc(26 * var(--u));
+  font-size: calc(24 * var(--u));
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -475,12 +475,12 @@
 .console-input-pill--docked {
   flex: 1 1 auto;
   width: auto;
-  min-height: calc(120 * var(--u));
-  padding: calc(30 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u)) calc(50 * var(--u));
-  border-radius: calc(60 * var(--u));
+  min-height: calc(104 * var(--u));
+  padding: calc(24 * var(--u)) calc(24 * var(--u)) calc(20 * var(--u)) calc(44 * var(--u));
+  border-radius: calc(52 * var(--u));
 }
 .console-input-pill--docked .console-input {
-  font-size: calc(28 * var(--u));
+  font-size: calc(24 * var(--u));
 }
 
 /* ---- Markdown + math typography ------------------------------------ */
@@ -589,12 +589,12 @@
   justify-content: space-between;
   gap: calc(16 * var(--u));
   margin-top: auto;
-  padding-top: calc(18 * var(--u));
+  padding-top: calc(14 * var(--u));
 }
 .console-send {
   flex-shrink: 0;
-  width: calc(64 * var(--u));
-  height: calc(64 * var(--u));
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
   border: 0;
   border-radius: 50%;
   background: var(--console-text);
@@ -606,8 +606,8 @@
   transition: background-color 140ms ease-out, color 140ms ease-out, transform 140ms ease-out;
 }
 .console-input-pill--docked .console-send {
-  width: calc(58 * var(--u));
-  height: calc(58 * var(--u));
+  width: calc(50 * var(--u));
+  height: calc(50 * var(--u));
 }
 .console-send[data-stop="true"] {
   background: var(--console-text);
@@ -1732,7 +1732,7 @@
   margin-left: auto;
   margin-right: calc(16 * var(--u));
   font-weight: 600;
-  font-size: calc(19 * var(--u));
+  font-size: calc(17 * var(--u));
   color: var(--console-text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -2140,7 +2140,7 @@
   color: var(--console-text-dim);
   font-family: inherit;
   font-weight: 600;
-  font-size: calc(19 * var(--u));
+  font-size: calc(17 * var(--u));
   cursor: pointer;
   transition: color 120ms ease-out, background-color 120ms ease-out;
 }

@@ -583,17 +583,18 @@ export function ConsoleView() {
   const inChat = messages.length > 0 || activeSessionId !== null;
   const voiceAside = voiceMinimized && voiceBackendActive && !inVoice;
 
-  // the transcript scrolls under the input; it needs to know how tall that is to fade out above it
-  const footRef = useRef<HTMLDivElement>(null);
+  // the fade needs the input row's height. callback ref so it re-attaches whenever the row mounts
   const [footHeight, setFootHeight] = useState(0);
-  useEffect(() => {
-    const el = footRef.current;
+  const footObserver = useRef<ResizeObserver | null>(null);
+  const footRef = useCallback((el: HTMLDivElement | null) => {
+    footObserver.current?.disconnect();
+    footObserver.current = null;
     if (!el) return;
     const observer = new ResizeObserver(() => setFootHeight(el.offsetHeight));
     observer.observe(el);
+    footObserver.current = observer;
     setFootHeight(el.offsetHeight);
-    return () => observer.disconnect();
-  }, [inChat]);
+  }, []);
   const inputRow = (hero: boolean) => (
     <InputRow
       draft={draft}
