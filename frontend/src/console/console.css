@@ -2300,6 +2300,66 @@
   line-height: 1.5;
   color: var(--console-text-dim);
 }
+.console-trash-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+}
+.console-trash-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  font-size: calc(20 * var(--u));
+  color: var(--console-text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+.console-trash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(12 * var(--u));
+}
+.console-trash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8 * var(--u));
+  max-height: calc(420 * var(--u));
+  overflow: auto;
+}
+.console-trash-row {
+  margin: 0;
+  border: 1px solid var(--console-border, rgb(255 255 255 / 0.1));
+  border-radius: calc(14 * var(--u));
+}
+.console-trash-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(14 * var(--u));
+  padding: calc(16 * var(--u)) calc(18 * var(--u));
+  cursor: pointer;
+}
+.console-trash-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  min-width: 0;
+}
+.console-trash-title {
+  font-size: calc(22 * var(--u));
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console-trash-meta {
+  font-size: calc(18 * var(--u));
+  color: var(--console-text-dim);
+}
 .console-danger-title {
   margin: 0;
   font-weight: 600;

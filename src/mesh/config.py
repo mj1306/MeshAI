@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     tv_device_name: str | None = None
     # Conversation history for the console's sidebar (voice and typed).
     sessions_db_path: Path = REPO_ROOT / ".mesh_sessions.db"
+    # Soft-deleted chats stay recoverable for this many days, then purge.
+    session_trash_retention_days: int = 30
     uploads_dir: Path = REPO_ROOT / ".mesh_uploads"
     artifacts_dir: Path = REPO_ROOT / ".mesh_artifacts"
     skills_dir: Path = REPO_ROOT / ".mesh_skills"

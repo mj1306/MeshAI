@@ -825,6 +825,14 @@ async def main() -> None:
             host=settings.hud_server_host,
             port=settings.hud_server_port,
         )
+        # Opportunistic trash cleanup so expired chats don't linger until someone
+        # opens Settings → Recently deleted.
+        try:
+            purged = await asyncio.to_thread(sessions.purge_expired_sessions)
+            if purged:
+                logger.info("session_trash_purged_on_startup", count=purged)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("session_trash_purge_failed", error=str(exc))
 
     try:
         async with MCPManager() as mcp:

@@ -902,7 +902,13 @@ export function ConsoleView() {
       ) : view === "skills" ? (
         <SkillsView />
       ) : view === "settings" ? (
-        <SettingsView me={me} authBusy={authBusy} onSignOut={onSignOut} onWiped={newChat} />
+        <SettingsView
+          me={me}
+          authBusy={authBusy}
+          onSignOut={onSignOut}
+          onWiped={newChat}
+          sessionsVersion={sessionsVersion}
+        />
       ) : view !== "chat" ? (
         blankPage
       ) : inChat ? (

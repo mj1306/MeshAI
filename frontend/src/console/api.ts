@@ -12,6 +12,12 @@ export interface SessionSummary {
   message_count: number;
 }
 
+export interface DeletedSessionSummary extends SessionSummary {
+  deleted_at: string;
+  purge_after: string;
+  retention_days: number;
+}
+
 export interface Attachment {
   id: string;
   name: string;
@@ -57,7 +63,49 @@ export async function getMessages(sessionId: string): Promise<StoredMessage[]> {
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
-  await fetch(`${API}/api/sessions/${sessionId}`, { method: "DELETE" });
+  const res = await fetch(`${API}/api/sessions/${sessionId}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(detail.detail ?? `delete failed: ${res.status}`);
+  }
+}
+
+export async function listDeletedSessions(): Promise<{
+  retention_days: number;
+  sessions: DeletedSessionSummary[];
+}> {
+  return json(await fetch(`${API}/api/sessions/deleted`), "deleted sessions");
+}
+
+export async function restoreDeletedSessions(ids: string[]): Promise<{
+  restored: string[];
+  missing: string[];
+  expired: string[];
+  not_deleted: string[];
+  retention_days: number;
+}> {
+  return json(
+    await fetch(`${API}/api/sessions/deleted/restore`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ ids }),
+    }),
+    "restore sessions",
+  );
+}
+
+export async function purgeDeletedSessions(ids: string[]): Promise<{
+  purged: string[];
+  skipped: string[];
+}> {
+  return json(
+    await fetch(`${API}/api/sessions/deleted/purge`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ ids }),
+    }),
+    "purge sessions",
+  );
 }
 
 export type ServerStatus = "ready" | "needs_setup" | "unavailable" | "off";

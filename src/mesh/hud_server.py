@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from mesh.auth import accounts as mesh_accounts
 from mesh.auth import google_oidc
+from mesh.config import settings
 from mesh.core import connections, skills
 from mesh.llm import catalog
 from mesh.llm.switch import LLMSwitch
@@ -196,6 +197,35 @@ async def api_create_session() -> dict:
     return {"id": session_id}
 
 
+class SessionIdsRequest(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=sessions.MAX_TRASH_BATCH)
+
+
+@app.get("/api/sessions/deleted")
+async def api_list_deleted_sessions() -> dict:
+    items = await asyncio.to_thread(sessions.list_deleted_sessions)
+    return {
+        "retention_days": settings.session_trash_retention_days,
+        "sessions": items,
+    }
+
+
+@app.post("/api/sessions/deleted/restore")
+async def api_restore_deleted_sessions(request: SessionIdsRequest) -> dict:
+    result = await asyncio.to_thread(sessions.restore_sessions, request.ids)
+    if result["restored"]:
+        await broadcast({"type": "sessions_changed"})
+    return result
+
+
+@app.post("/api/sessions/deleted/purge")
+async def api_purge_deleted_sessions(request: SessionIdsRequest) -> dict:
+    result = await asyncio.to_thread(sessions.purge_sessions, request.ids)
+    if result["purged"]:
+        await broadcast({"type": "sessions_changed"})
+    return result
+
+
 @app.get("/api/sessions/{session_id}/messages")
 async def api_session_messages(session_id: str) -> list[dict]:
     if not await asyncio.to_thread(sessions.session_exists, session_id):
@@ -205,9 +235,15 @@ async def api_session_messages(session_id: str) -> list[dict]:
 
 @app.delete("/api/sessions/{session_id}")
 async def api_delete_session(session_id: str) -> dict:
-    await asyncio.to_thread(sessions.delete_session, session_id)
+    global active_session_id
+    found = await asyncio.to_thread(sessions.soft_delete_session, session_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="No such session")
+    # Stop voice/join from targeting a chat that just went to trash.
+    if active_session_id == session_id:
+        active_session_id = None
     await broadcast({"type": "sessions_changed"})
-    return {"ok": True}
+    return {"ok": True, "trashed": True}
 
 
 class TurnRequest(BaseModel):
