@@ -14,6 +14,7 @@ dist/
 htmlcov/
 .tox/
 
+
 # --- Virtual environments ---
 .venv/
 venv/
@@ -45,7 +46,9 @@ credentials.json
 logs/
 *.log
 models/
+# Cached Mesh sessions / local accounts (gitignored).
 .mesh_sessions.db*
+.mesh_accounts.db*
 .mesh_uploads/
 .mesh_artifacts/
 .mesh_skills/

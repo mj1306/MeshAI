@@ -8,7 +8,8 @@ from pathlib import Path
 import httpx
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers._shared.launch import launch_linux, launch_windows
+from mcp_servers._shared.config.darwin import resolve_programs as _darwin
+from mcp_servers._shared.launch import launch_darwin, launch_linux, launch_windows
 from mcp_servers._shared.spotify_oauth import SpotifyOAuthClient, credentials_missing
 from mesh.config import settings
 from mesh.logging import configure_subprocess_logging, get_logger
@@ -153,9 +154,17 @@ def _get_current_track(access_token: str) -> tuple[str, str, str] | None:
     return item["id"], item["name"], artist
 
 
-def _spotify_running() -> bool:
+def _spotify_running_linux() -> bool:
     return (
         subprocess.run(["pgrep", "-x", "spotify"], stdout=subprocess.DEVNULL).returncode
+        == 0
+    )
+
+
+def _spotify_running_darwin() -> bool:
+    # macOS uses the bundle process name "Spotify", not lowercase "spotify".
+    return (
+        subprocess.run(["pgrep", "-x", "Spotify"], stdout=subprocess.DEVNULL).returncode
         == 0
     )
 
@@ -175,6 +184,13 @@ def _launch_spotify_windows() -> bool:
         return False
     launch_windows(spotify_path)
     return True
+
+
+def _launch_spotify_darwin() -> bool:
+    spotify_app = _darwin.resolve("spotify")
+    if spotify_app is None:
+        return False
+    return launch_darwin(spotify_app)
 
 
 def _wait_for_available_device(access_token: str) -> str | None:
@@ -247,12 +263,17 @@ def play_spotify_song(query: str) -> str:
     if token is None:
         return "Spotify login didn't complete. Please try again."
 
-    if platform.system() == "Windows":
+    system = platform.system()
+    if system == "Windows":
         if not _spotify_running_windows():
             if not _launch_spotify_windows():
                 return "Could not find Spotify installed on this machine."
+    elif system == "Darwin":
+        if not _spotify_running_darwin():
+            if not _launch_spotify_darwin():
+                return "Could not find Spotify installed on this machine."
     else:
-        if not _spotify_running() and not launch_linux("spotify"):
+        if not _spotify_running_linux() and not launch_linux("spotify"):
             return "gtk-launch is not available on this system."
 
     device_id = _wait_for_available_device(token)

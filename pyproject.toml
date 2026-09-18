@@ -22,6 +22,7 @@ dependencies = [
     "nvidia-cuda-runtime-cu12>=12.9.79; sys_platform != 'darwin'",
     "nvidia-cufft-cu12>=11.4.1.4; sys_platform != 'darwin'",
     "google-genai>=2.18.1",
+    "google-auth>=2.0",
     "fastapi>=0.141.1",
     "uvicorn[standard]>=0.52.3",
     "openwakeword>=0.4.0",

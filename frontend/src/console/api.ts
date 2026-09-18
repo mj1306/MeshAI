@@ -12,6 +12,12 @@ export interface SessionSummary {
   message_count: number;
 }
 
+export interface DeletedSessionSummary extends SessionSummary {
+  deleted_at: string;
+  purge_after: string;
+  retention_days: number;
+}
+
 export interface Attachment {
   id: string;
   name: string;
@@ -57,7 +63,49 @@ export async function getMessages(sessionId: string): Promise<StoredMessage[]> {
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
-  await fetch(`${API}/api/sessions/${sessionId}`, { method: "DELETE" });
+  const res = await fetch(`${API}/api/sessions/${sessionId}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(detail.detail ?? `delete failed: ${res.status}`);
+  }
+}
+
+export async function listDeletedSessions(): Promise<{
+  retention_days: number;
+  sessions: DeletedSessionSummary[];
+}> {
+  return json(await fetch(`${API}/api/sessions/deleted`), "deleted sessions");
+}
+
+export async function restoreDeletedSessions(ids: string[]): Promise<{
+  restored: string[];
+  missing: string[];
+  expired: string[];
+  not_deleted: string[];
+  retention_days: number;
+}> {
+  return json(
+    await fetch(`${API}/api/sessions/deleted/restore`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ ids }),
+    }),
+    "restore sessions",
+  );
+}
+
+export async function purgeDeletedSessions(ids: string[]): Promise<{
+  purged: string[];
+  skipped: string[];
+}> {
+  return json(
+    await fetch(`${API}/api/sessions/deleted/purge`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ ids }),
+    }),
+    "purge sessions",
+  );
 }
 
 export type ServerStatus = "ready" | "needs_setup" | "unavailable" | "off";
@@ -314,4 +362,109 @@ export function artifactDownloadUrl(id: string): string {
 
 export function artifactPdfUrl(id: string): string {
   return `${API}/api/artifacts/${id}/pdf`;
+}
+
+export interface Me {
+  signed_in: boolean;
+  user_id: string | null;
+  username: string | null;
+  display_name: string | null;
+  email: string | null;
+  picture_url: string | null;
+  auth_provider: "password" | "google" | null;
+}
+
+const TOKEN_KEY = "mesh_auth_token";
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // private mode / blocked storage — session won't persist across reloads
+  }
+}
+
+function authHeaders(): HeadersInit {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function getMe(): Promise<Me> {
+  const res = await fetch(`${API}/api/me`, { headers: authHeaders() });
+  if (!res.ok) throw new Error(`me: ${res.status}`);
+  return res.json();
+}
+
+export async function getAuthProviders(): Promise<{ password: boolean; google: boolean }> {
+  const res = await fetch(`${API}/api/auth/providers`);
+  if (!res.ok) throw new Error(`providers: ${res.status}`);
+  return res.json();
+}
+
+export async function registerAccount(
+  username: string,
+  password: string,
+  displayName: string,
+): Promise<Me> {
+  const res = await fetch(`${API}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      username,
+      password,
+      display_name: displayName,
+    }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.detail ?? `register failed: ${res.status}`);
+  }
+  setAuthToken(body.token ?? null);
+  return body.me as Me;
+}
+
+export async function loginAccount(username: string, password: string): Promise<Me> {
+  const res = await fetch(`${API}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.detail ?? `login failed: ${res.status}`);
+  }
+  setAuthToken(body.token ?? null);
+  return body.me as Me;
+}
+
+export async function loginWithGoogle(): Promise<Me> {
+  const res = await fetch(`${API}/api/auth/google`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.detail ?? `Google sign-in failed: ${res.status}`);
+  }
+  setAuthToken(body.token ?? null);
+  return body.me as Me;
+}
+
+export async function logoutMe(): Promise<Me> {
+  const res = await fetch(`${API}/api/auth/logout`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const body = await res.json().catch(() => ({}));
+  setAuthToken(null);
+  if (!res.ok) {
+    throw new Error(body.detail ?? `logout failed: ${res.status}`);
+  }
+  return body.me as Me;
 }

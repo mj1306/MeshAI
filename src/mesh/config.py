@@ -41,7 +41,12 @@ class Settings(BaseSettings):
     calendar_redirect_uri: str = "http://127.0.0.1:8890/callback"
     calendar_token_path: Path = REPO_ROOT / ".calendar_token.json"
     calendar_expected_address: str | None = None
-    
+    # Local Mesh accounts (username/password and optional Google sign-in).
+    accounts_db_path: Path = REPO_ROOT / ".mesh_accounts.db"
+    # Console Sign in with Google (OIDC). Must be registered on the same
+    # Desktop OAuth client as Gmail/Calendar. Host must be 127.0.0.1.
+    mesh_google_redirect_uri: str = "http://127.0.0.1:8891/callback"
+
     notes_vault_path: Path | None = None
     # Friendly name of the Google Cast device to control (as it appears in
     # the Google Home app, e.g. "SmartTV 4K FFM"). Leave unset to use the
@@ -50,6 +55,8 @@ class Settings(BaseSettings):
     tv_device_name: str | None = None
     # Conversation history for the console's sidebar (voice and typed).
     sessions_db_path: Path = REPO_ROOT / ".mesh_sessions.db"
+    # Soft-deleted chats stay recoverable for this many days, then purge.
+    session_trash_retention_days: int = 30
     uploads_dir: Path = REPO_ROOT / ".mesh_uploads"
     artifacts_dir: Path = REPO_ROOT / ".mesh_artifacts"
     skills_dir: Path = REPO_ROOT / ".mesh_skills"

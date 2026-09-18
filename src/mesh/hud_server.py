@@ -6,11 +6,14 @@ from pathlib import Path
 from collections.abc import Awaitable, Callable
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from mesh.auth import accounts as mesh_accounts
+from mesh.auth import google_oidc
+from mesh.config import settings
 from mesh.core import connections, skills
 from mesh.llm import catalog
 from mesh.llm.switch import LLMSwitch
@@ -102,7 +105,78 @@ async def broadcast_state(state: str, text: str | None = None, source: str = "vo
     await broadcast({"type": "state", "state": state, "text": text, "source": source})
 
 
-# ---- console: sessions, typed turns, mcp status ----
+# ---- console: identity, sessions, typed turns, mcp status ----
+
+def _bearer_token(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    kind, _, value = authorization.partition(" ")
+    if kind.lower() != "bearer" or not value:
+        return None
+    return value.strip()
+
+
+class AuthRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=32)
+    password: str = Field(min_length=1, max_length=256)
+    display_name: str | None = Field(default=None, max_length=64)
+
+
+@app.get("/api/me")
+async def api_me(authorization: str | None = Header(default=None)) -> dict:
+    token = _bearer_token(authorization)
+    return await asyncio.to_thread(mesh_accounts.get_me, token)
+
+
+@app.post("/api/auth/register")
+async def api_register(request: AuthRequest) -> dict:
+    display_name = (request.display_name or request.username).strip()
+    result = await asyncio.to_thread(
+        mesh_accounts.register, request.username, request.password, display_name
+    )
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error") or "Registration failed")
+    await broadcast({"type": "me_changed", "me": result["me"]})
+    return result
+
+
+@app.post("/api/auth/login")
+async def api_login(request: AuthRequest) -> dict:
+    result = await asyncio.to_thread(mesh_accounts.login, request.username, request.password)
+    if not result.get("ok"):
+        raise HTTPException(status_code=401, detail=result.get("error") or "Login failed")
+    await broadcast({"type": "me_changed", "me": result["me"]})
+    return result
+
+
+@app.get("/api/auth/providers")
+async def api_auth_providers() -> dict:
+    return {
+        "password": True,
+        "google": google_oidc.google_login_configured(),
+    }
+
+
+@app.post("/api/auth/google")
+async def api_google_login() -> dict:
+    # Opens the system browser + local callback; can take up to ~2 minutes.
+    result = await asyncio.to_thread(google_oidc.login_with_google)
+    if not result.get("ok"):
+        raise HTTPException(
+            status_code=int(result.get("status_code") or 400),
+            detail=result.get("error") or "Google sign-in failed",
+        )
+    await broadcast({"type": "me_changed", "me": result["me"]})
+    return result
+
+
+@app.post("/api/auth/logout")
+async def api_logout(authorization: str | None = Header(default=None)) -> dict:
+    token = _bearer_token(authorization)
+    result = await asyncio.to_thread(mesh_accounts.logout, token)
+    await broadcast({"type": "me_changed", "me": result["me"]})
+    return result
+
 
 @app.get("/api/mcp")
 async def api_mcp_status() -> dict:
@@ -123,6 +197,35 @@ async def api_create_session() -> dict:
     return {"id": session_id}
 
 
+class SessionIdsRequest(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=sessions.MAX_TRASH_BATCH)
+
+
+@app.get("/api/sessions/deleted")
+async def api_list_deleted_sessions() -> dict:
+    items = await asyncio.to_thread(sessions.list_deleted_sessions)
+    return {
+        "retention_days": settings.session_trash_retention_days,
+        "sessions": items,
+    }
+
+
+@app.post("/api/sessions/deleted/restore")
+async def api_restore_deleted_sessions(request: SessionIdsRequest) -> dict:
+    result = await asyncio.to_thread(sessions.restore_sessions, request.ids)
+    if result["restored"]:
+        await broadcast({"type": "sessions_changed"})
+    return result
+
+
+@app.post("/api/sessions/deleted/purge")
+async def api_purge_deleted_sessions(request: SessionIdsRequest) -> dict:
+    result = await asyncio.to_thread(sessions.purge_sessions, request.ids)
+    if result["purged"]:
+        await broadcast({"type": "sessions_changed"})
+    return result
+
+
 @app.get("/api/sessions/{session_id}/messages")
 async def api_session_messages(session_id: str) -> list[dict]:
     if not await asyncio.to_thread(sessions.session_exists, session_id):
@@ -132,9 +235,15 @@ async def api_session_messages(session_id: str) -> list[dict]:
 
 @app.delete("/api/sessions/{session_id}")
 async def api_delete_session(session_id: str) -> dict:
-    await asyncio.to_thread(sessions.delete_session, session_id)
+    global active_session_id
+    found = await asyncio.to_thread(sessions.soft_delete_session, session_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="No such session")
+    # Stop voice/join from targeting a chat that just went to trash.
+    if active_session_id == session_id:
+        active_session_id = None
     await broadcast({"type": "sessions_changed"})
-    return {"ok": True}
+    return {"ok": True, "trashed": True}
 
 
 class TurnRequest(BaseModel):
