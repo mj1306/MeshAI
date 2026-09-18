@@ -293,7 +293,7 @@
   flex-direction: column;
   width: calc(1069 * var(--u));
   min-height: calc(192 * var(--u));
-  padding: calc(35 * var(--u)) calc(130 * var(--u)) calc(35 * var(--u)) calc(50 * var(--u));
+  padding: calc(35 * var(--u)) calc(32 * var(--u)) calc(28 * var(--u)) calc(50 * var(--u));
   border-radius: calc(70 * var(--u));
   background: var(--console-surface);
 }
@@ -389,14 +389,15 @@
 
 /* ---- Chat state ----------------------------------------------------- */
 .console-main--chat {
+  position: relative;
   justify-content: flex-end;
   gap: 0;
   padding-bottom: calc(48 * var(--u));
 }
 .console-chat {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
+  padding: 0 calc(20 * var(--u));
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.15) transparent;
@@ -453,7 +454,7 @@
   flex: 1 1 auto;
   width: auto;
   min-height: calc(120 * var(--u));
-  padding: calc(34 * var(--u)) calc(110 * var(--u)) calc(34 * var(--u)) calc(50 * var(--u));
+  padding: calc(30 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u)) calc(50 * var(--u));
   border-radius: calc(60 * var(--u));
 }
 .console-input-pill--docked .console-input {
@@ -560,9 +561,7 @@
   gap: calc(18 * var(--u));
 }
 .console-send {
-  position: absolute;
-  right: calc(28 * var(--u));
-  bottom: calc(64 * var(--u));
+  flex-shrink: 0;
   width: calc(64 * var(--u));
   height: calc(64 * var(--u));
   border: 0;
@@ -576,10 +575,17 @@
   transition: background-color 140ms ease-out, color 140ms ease-out, transform 140ms ease-out;
 }
 .console-input-pill--docked .console-send {
-  right: calc(24 * var(--u));
-  bottom: calc(31 * var(--u));
   width: calc(58 * var(--u));
   height: calc(58 * var(--u));
+}
+/* bottom row of the pill: model on the left, send on the right */
+.console-input-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  margin-top: auto;
+  padding-top: calc(18 * var(--u));
 }
 .console-send[data-stop="true"] {
   background: var(--console-text);
@@ -595,7 +601,7 @@
   background: #8af6e9;
 }
 .console-send:active:not(:disabled) {
-  transform: translateY(-50%) scale(0.94);
+  transform: scale(0.94);
 }
 .console-send:disabled {
   background: rgb(255 255 255 / 0.14);
@@ -608,8 +614,8 @@
 /* ---- voice button: the sphere at button size, no chrome ---- */
 .console-voice-button {
   flex-shrink: 0;
-  width: calc(150 * var(--u));
-  height: calc(150 * var(--u));
+  width: calc(100 * var(--u));
+  height: calc(100 * var(--u));
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -2091,4 +2097,255 @@
   font-size: calc(21 * var(--u));
   line-height: 1.5;
   color: var(--console-text-dim);
+}
+
+
+/* ---- model menu (in the input pill) ---- */
+.console-model {
+  position: relative;
+  min-width: 0;
+}
+.console-model-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  max-width: calc(420 * var(--u));
+  margin-left: calc(-12 * var(--u));
+  padding: calc(8 * var(--u)) calc(12 * var(--u));
+  border: 0;
+  border-radius: calc(10 * var(--u));
+  background: transparent;
+  color: var(--console-text-dim);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: calc(19 * var(--u));
+  cursor: pointer;
+  transition: color 120ms ease-out, background-color 120ms ease-out;
+}
+.console-model-trigger:hover,
+.console-model[data-open="true"] .console-model-trigger {
+  color: var(--console-text);
+  background: rgb(255 255 255 / 0.08);
+}
+.console-model-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console-model-trigger svg {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  flex-shrink: 0;
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.console-model[data-open="true"] .console-model-trigger svg {
+  transform: rotate(180deg);
+}
+
+.console-model-menu {
+  position: absolute;
+  left: calc(-12 * var(--u));
+  bottom: calc(100% + 10 * var(--u));
+  z-index: 20;
+  min-width: calc(260 * var(--u));
+  padding: calc(8 * var(--u));
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: calc(18 * var(--u));
+  background: #2a2a2a;
+  box-shadow: 0 calc(12 * var(--u)) calc(40 * var(--u)) rgb(0 0 0 / 0.45);
+  transform-origin: bottom left;
+  animation: console-menu-in 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes console-menu-in {
+  from { opacity: 0; transform: scale(0.96) translateY(calc(4 * var(--u))); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes console-menu-in-down {
+  from { opacity: 0; transform: scale(0.96) translateY(calc(-4 * var(--u))); }
+  to { opacity: 1; transform: none; }
+}
+/* hero input sits mid-screen, so the menu unfolds downward there */
+.console-model[data-opens="down"] .console-model-menu {
+  bottom: auto;
+  top: calc(100% + 10 * var(--u));
+  transform-origin: top left;
+  animation-name: console-menu-in-down;
+}
+.console-model[data-opens="down"] .console-model-sub {
+  bottom: auto;
+  top: calc(-8 * var(--u));
+  transform-origin: top left;
+  animation-name: console-menu-in-down;
+}
+.console-model-providers,
+.console-model-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.console-model-provider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(24 * var(--u));
+  padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(12 * var(--u)) calc(16 * var(--u));
+  border-radius: calc(11 * var(--u));
+  font-weight: 600;
+  font-size: calc(19 * var(--u));
+  color: var(--console-text);
+  cursor: default;
+  outline: none;
+}
+.console-model-provider[data-open="true"],
+.console-model-provider:focus-visible {
+  background: rgb(255 255 255 / 0.1);
+}
+.console-model-provider[aria-disabled="true"] {
+  color: rgb(255 255 255 / 0.35);
+}
+.console-model-provider[data-current="true"] .console-model-provider-name::after {
+  content: "";
+  display: inline-block;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  margin-left: calc(10 * var(--u));
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  opacity: 0.7;
+}
+.console-model-provider-meta {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: calc(14 * var(--u));
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 0.4);
+}
+.console-model-provider-meta svg {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+}
+
+/* flyout: sits to the right of its provider row, bottoms aligned */
+.console-model-sub {
+  position: absolute;
+  left: calc(100% + 6 * var(--u));
+  bottom: calc(-8 * var(--u));
+  width: calc(460 * var(--u));
+  display: flex;
+  flex-direction: column;
+  padding: calc(8 * var(--u));
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: calc(18 * var(--u));
+  background: #2a2a2a;
+  box-shadow: 0 calc(12 * var(--u)) calc(40 * var(--u)) rgb(0 0 0 / 0.45);
+  transform-origin: bottom left;
+  animation: console-menu-in 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  cursor: default;
+}
+/* invisible bridge so the pointer can cross the gap without closing */
+.console-model-sub::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-8 * var(--u));
+  width: calc(8 * var(--u));
+}
+.console-model-search {
+  width: 100%;
+  margin-bottom: calc(6 * var(--u));
+  padding: calc(10 * var(--u)) calc(14 * var(--u));
+  border: 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 0;
+  background: transparent;
+  color: var(--console-text);
+  font-family: inherit;
+  font-weight: 500;
+  font-size: calc(18 * var(--u));
+  outline: none;
+}
+.console-model-search::placeholder {
+  color: rgb(255 255 255 / 0.35);
+}
+.console-model-list {
+  max-height: calc(420 * var(--u));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.15) transparent;
+}
+.console-model-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  width: 100%;
+  padding: calc(10 * var(--u)) calc(14 * var(--u));
+  border: 0;
+  border-radius: calc(10 * var(--u));
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease-out;
+}
+.console-model-item:hover:not(:disabled),
+.console-model-item:focus-visible {
+  background: rgb(255 255 255 / 0.1);
+  outline: none;
+}
+.console-model-item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.console-model-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--u));
+  min-width: 0;
+}
+.console-model-item-label {
+  font-weight: 600;
+  font-size: calc(18 * var(--u));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.console-model-item-id {
+  font-family: var(--font-mono);
+  font-size: calc(14 * var(--u));
+  color: rgb(255 255 255 / 0.36);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.console-model-item-check {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  flex-shrink: 0;
+}
+.console-model-none {
+  padding: calc(12 * var(--u)) calc(16 * var(--u));
+  font-weight: 500;
+  font-size: calc(17 * var(--u));
+  color: rgb(255 255 255 / 0.4);
+}
+.console-model-error {
+  padding: calc(8 * var(--u)) calc(16 * var(--u)) calc(4 * var(--u));
+  font-weight: 500;
+  font-size: calc(16 * var(--u));
+  color: rgb(255 255 255 / 0.7);
+}
+@media (prefers-reduced-motion: reduce) {
+  .console-model-menu,
+  .console-model-sub {
+    animation: none;
+  }
+  .console-model-trigger svg {
+    transition: none;
+  }
 }

@@ -97,6 +97,29 @@ export interface ServerReport {
   tools: ServerTool[];
 }
 
+export interface ModelChoice {
+  provider: string;
+  model: string;
+}
+
+export interface ProviderModels {
+  name: string;
+  label: string;
+  configured: boolean;
+  models: { id: string; label: string }[];
+}
+
+export async function getModels(): Promise<{ current: ModelChoice | null; providers: ProviderModels[] }> {
+  return json(await fetch(`${API}/api/models`), "models");
+}
+
+export async function selectModel(choice: ModelChoice): Promise<ModelChoice> {
+  return json(
+    await fetch(`${API}/api/model`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(choice) }),
+    "model",
+  );
+}
+
 export interface Connection {
   name: string;
   label: string;

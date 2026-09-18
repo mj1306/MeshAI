@@ -6,7 +6,8 @@ import insightsIcon from "../assets/icons/insights.svg";
 import bookIcon from "../assets/icons/book.svg";
 import userIcon from "../assets/icons/user.svg";
 import settingsIcon from "../assets/icons/settings.svg";
-import { deleteSession, getMessages, getReview, listSessions, sendTurn, uploadFile, type Attachment, type SessionSummary } from "./api";
+import { deleteSession, getMessages, getModels, getReview, listSessions, sendTurn, uploadFile, type Attachment, type ModelChoice, type SessionSummary } from "./api";
+import { ModelMenu } from "./ModelMenu";
 import { ConfirmButton } from "./ConfirmButton";
 import { SettingsView } from "./SettingsView";
 import { SkillsView } from "./SkillsView";
@@ -69,6 +70,8 @@ interface InputRowProps {
   attachments: PendingAttachment[];
   onFiles: (files: File[]) => void;
   onRemoveAttachment: (key: string) => void;
+  model: ModelChoice | null;
+  onModel: (choice: ModelChoice) => void;
 }
 
 function InputRow({
@@ -85,6 +88,8 @@ function InputRow({
   attachments,
   onFiles,
   onRemoveAttachment,
+  model,
+  onModel,
 }: InputRowProps) {
   const hasText = draft.trim().length > 0;
   const hasFiles = attachments.some((a) => a.uploaded);
@@ -202,6 +207,7 @@ function InputRow({
           )}
         </div>
       </div>
+          </div>
       <button
         ref={voiceButtonRef}
         type="button"
@@ -363,6 +369,8 @@ export function ConsoleView() {
     setReviewCounts,
     connected,
     startListening,
+    model,
+    setModel,
     stopSpeaking,
     cancelTurn,
     setActiveSession,
@@ -382,6 +390,7 @@ export function ConsoleView() {
     getReview().then((r) => setReviewCounts(r.counts)).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected]);
+    getModels().then((r) => setModel(r.current)).catch(() => undefined);
 
   const deepLinked = useRef(false);
   useEffect(() => {
@@ -600,6 +609,8 @@ export function ConsoleView() {
       </span>
       {(state === "speaking" || state === "thinking") && (
         <button
+      model={model}
+      onModel={setModel}
           type="button"
           className="console-voice-bar-action"
           onClick={state === "speaking" ? stopSpeaking : cancelTurn}
