@@ -392,6 +392,16 @@
   position: relative;
   justify-content: flex-end;
   gap: 0;
+  padding-bottom: 0;
+}
+/* input + voice bar float over the bottom of the transcript */
+.console-chat-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
   padding-bottom: calc(48 * var(--u));
 }
 .console-chat {
@@ -401,6 +411,17 @@
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.15) transparent;
+  /* messages dissolve at both edges instead of clipping on a hard line */
+  /* gone by the top of the input, over a long enough run that no edge shows */
+  --chat-fade-top: calc(56 * var(--u));
+  --chat-fade-end: calc(100% - var(--foot-h, 200px) + 16 * var(--u));
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--chat-fade-top),
+    #000 calc(var(--chat-fade-end) - 150 * var(--u)),
+    transparent var(--chat-fade-end)
+  );
 }
 .console-chat-column {
   display: flex;
@@ -408,7 +429,8 @@
   gap: calc(44 * var(--u));
   width: calc(1069 * var(--u));
   margin: 0 auto;
-  padding: calc(80 * var(--u)) 0 calc(72 * var(--u));
+  /* bottom padding clears the input and the fade so the last message can scroll fully into view */
+  padding: calc(80 * var(--u)) 0 calc(var(--foot-h, 200px) + 160 * var(--u));
 }
 .console-msg {
   user-select: text;
@@ -560,6 +582,15 @@
   flex-direction: column;
   gap: calc(18 * var(--u));
 }
+/* bottom row of the pill: model on the left, send on the right */
+.console-input-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  margin-top: auto;
+  padding-top: calc(18 * var(--u));
+}
 .console-send {
   flex-shrink: 0;
   width: calc(64 * var(--u));
@@ -577,15 +608,6 @@
 .console-input-pill--docked .console-send {
   width: calc(58 * var(--u));
   height: calc(58 * var(--u));
-}
-/* bottom row of the pill: model on the left, send on the right */
-.console-input-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(16 * var(--u));
-  margin-top: auto;
-  padding-top: calc(18 * var(--u));
 }
 .console-send[data-stop="true"] {
   background: var(--console-text);

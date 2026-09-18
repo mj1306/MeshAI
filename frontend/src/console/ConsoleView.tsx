@@ -179,7 +179,9 @@ function InputRow({
             autoFocus={hero}
           />
           <div className="console-drop-hint" aria-hidden="true">Drop to attach</div>
-          {busy ? (
+          <div className="console-input-foot">
+            <ModelMenu current={model} onChange={onModel} opens={hero ? "down" : "up"} />
+            {busy ? (
             <button
               type="button"
               className="console-send"
@@ -205,9 +207,9 @@ function InputRow({
               </svg>
             </button>
           )}
+          </div>
         </div>
       </div>
-          </div>
       <button
         ref={voiceButtonRef}
         type="button"
@@ -367,10 +369,10 @@ export function ConsoleView() {
     reviewCounts,
     reviewVersion,
     setReviewCounts,
-    connected,
-    startListening,
     model,
     setModel,
+    connected,
+    startListening,
     stopSpeaking,
     cancelTurn,
     setActiveSession,
@@ -388,9 +390,9 @@ export function ConsoleView() {
   useEffect(() => {
     if (!connected) return;
     getReview().then((r) => setReviewCounts(r.counts)).catch(() => undefined);
+    getModels().then((r) => setModel(r.current)).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected]);
-    getModels().then((r) => setModel(r.current)).catch(() => undefined);
 
   const deepLinked = useRef(false);
   useEffect(() => {
@@ -580,6 +582,18 @@ export function ConsoleView() {
   const inVoice = voicePhase !== "off";
   const inChat = messages.length > 0 || activeSessionId !== null;
   const voiceAside = voiceMinimized && voiceBackendActive && !inVoice;
+
+  // the transcript scrolls under the input; it needs to know how tall that is to fade out above it
+  const footRef = useRef<HTMLDivElement>(null);
+  const [footHeight, setFootHeight] = useState(0);
+  useEffect(() => {
+    const el = footRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setFootHeight(el.offsetHeight));
+    observer.observe(el);
+    setFootHeight(el.offsetHeight);
+    return () => observer.disconnect();
+  }, [inChat]);
   const inputRow = (hero: boolean) => (
     <InputRow
       draft={draft}
@@ -595,6 +609,8 @@ export function ConsoleView() {
       attachments={attachments}
       onFiles={addFiles}
       onRemoveAttachment={removeAttachment}
+      model={model}
+      onModel={setModel}
     />
   );
   const voiceBar = voiceAside && (
@@ -609,8 +625,6 @@ export function ConsoleView() {
       </span>
       {(state === "speaking" || state === "thinking") && (
         <button
-      model={model}
-      onModel={setModel}
           type="button"
           className="console-voice-bar-action"
           onClick={state === "speaking" ? stopSpeaking : cancelTurn}
@@ -784,10 +798,12 @@ export function ConsoleView() {
       ) : view !== "chat" ? (
         blankPage
       ) : inChat ? (
-        <main className="console-main console-main--chat">
+        <main className="console-main console-main--chat" style={{ "--foot-h": `${footHeight}px` } as React.CSSProperties}>
           <ChatView messages={messages} activity={activity} />
-          {voiceBar}
-          {inputRow(false)}
+          <div className="console-chat-foot" ref={footRef}>
+            {voiceBar}
+            {inputRow(false)}
+          </div>
         </main>
       ) : (
         <main className="console-main" data-node-id="19:67">
