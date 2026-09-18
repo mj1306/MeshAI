@@ -1,7 +1,6 @@
-use tauri::{Manager, PhysicalPosition};
+use tauri::{Manager, PhysicalPosition, PhysicalSize};
 
-const MARGIN_X: i32 = 16;
-const MARGIN_Y: i32 = 16;
+const HUD_MARGIN_Y: i32 = 16;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -15,15 +14,29 @@ pub fn run() {
         )?;
       }
 
+      // Frameless macOS windows often ignore `center` / `maximized` in tauri.conf.
+      // Fill the monitor work area (below the menu bar) edge-to-edge.
+      if let Some(window) = app.get_webview_window("console") {
+        if let Ok(Some(monitor)) = window.current_monitor().or_else(|_| window.primary_monitor()) {
+          let area = monitor.work_area();
+          let _ = window.set_size(PhysicalSize::new(area.size.width, area.size.height));
+          let _ = window.set_position(PhysicalPosition::new(area.position.x, area.position.y));
+        } else {
+          let _ = window.center();
+          let _ = window.maximize();
+        }
+      }
+
+      // Status capsule — top-center so it doesn't sit over the console close button.
       if let Some(window) = app.get_webview_window("hud") {
         if let Ok(Some(monitor)) = window.primary_monitor() {
           let screen_size = monitor.size();
-          let window_size = window.outer_size().unwrap_or(tauri::PhysicalSize {
+          let window_size = window.outer_size().unwrap_or(PhysicalSize {
             width: 340,
             height: 220,
           });
-          let x = screen_size.width as i32 - window_size.width as i32 - MARGIN_X;
-          let y = MARGIN_Y;
+          let x = (screen_size.width as i32 - window_size.width as i32) / 2;
+          let y = HUD_MARGIN_Y;
           let _ = window.set_position(PhysicalPosition::new(x, y));
         }
         let _ = window.show();

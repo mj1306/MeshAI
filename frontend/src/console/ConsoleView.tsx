@@ -6,7 +6,24 @@ import insightsIcon from "../assets/icons/insights.svg";
 import bookIcon from "../assets/icons/book.svg";
 import userIcon from "../assets/icons/user.svg";
 import settingsIcon from "../assets/icons/settings.svg";
-import { deleteSession, getMessages, getModels, getReview, listSessions, sendTurn, uploadFile, type Attachment, type ModelChoice, type SessionSummary } from "./api";
+import {
+  deleteSession,
+  getMe,
+  getMessages,
+  getModels,
+  getReview,
+  listSessions,
+  loginAccount,
+  loginWithGoogle,
+  logoutMe,
+  registerAccount,
+  sendTurn,
+  uploadFile,
+  type Attachment,
+  type Me,
+  type ModelChoice,
+  type SessionSummary,
+} from "./api";
 import { ModelMenu } from "./ModelMenu";
 import { ConfirmButton } from "./ConfirmButton";
 import { SettingsView } from "./SettingsView";
@@ -20,6 +37,7 @@ import { ToolsView } from "./ToolsView";
 import { ConnectionsView } from "./ConnectionsView";
 import { ReviewView } from "./ReviewView";
 import { ArtifactsView } from "./ArtifactsView";
+import { AuthModal } from "./AuthModal";
 import { useSidebar } from "./useSidebar";
 import { WindowChrome } from "./WindowChrome";
 
@@ -36,7 +54,6 @@ const QUICK_ACCESS: { label: string; view: View }[] = [
   { label: "Connections", view: "connections" },
   { label: "MCP", view: "mcp" },
 ];
-const USER_NAME = "Mathew Joseph";
 
 // ?page=mcp etc
 function initialView(): View {
@@ -48,12 +65,12 @@ function initialView(): View {
 // backend goes idle for a few ms between turns of one conversation, don't close on that
 const VOICE_EXIT_DELAY_MS = 900;
 
-function greetingFor(name: string, hour = new Date().getHours()): string {
-  const first = name.split(" ")[0];
-  if (hour < 5) return `Still up, ${first}?`;
-  if (hour < 12) return `Good morning, ${first}`;
-  if (hour < 17) return `Good afternoon, ${first}`;
-  return `Good evening, ${first}`;
+function greetingFor(name: string | null, hour = new Date().getHours()): string {
+  const first = name?.trim().split(/\s+/)[0];
+  if (hour < 5) return first ? `Still up, ${first}?` : "Still up?";
+  if (hour < 12) return first ? `Good morning, ${first}` : "Good morning";
+  if (hour < 17) return first ? `Good afternoon, ${first}` : "Good afternoon";
+  return first ? `Good evening, ${first}` : "Good evening";
 }
 
 interface InputRowProps {
@@ -236,6 +253,9 @@ export function ConsoleView() {
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [activity, setActivity] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
 
   const addFiles = useCallback((files: File[]) => {
     for (const file of files) {
@@ -402,6 +422,67 @@ export function ConsoleView() {
     if (id) void openSession(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    getMe()
+      .then(setMe)
+      .catch(() =>
+        setMe({
+          signed_in: false,
+          user_id: null,
+          username: null,
+          display_name: null,
+          email: null,
+          picture_url: null,
+          auth_provider: null,
+        }),
+      );
+  }, []);
+
+  const onLogin = useCallback(async (username: string, password: string) => {
+    setAuthBusy(true);
+    try {
+      setMe(await loginAccount(username, password));
+      setAuthOpen(false);
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const onRegister = useCallback(
+    async (username: string, password: string, displayName: string) => {
+      setAuthBusy(true);
+      try {
+        setMe(await registerAccount(username, password, displayName));
+        setAuthOpen(false);
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [],
+  );
+
+  const onGoogle = useCallback(async () => {
+    setAuthBusy(true);
+    try {
+      setMe(await loginWithGoogle());
+      setAuthOpen(false);
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const onSignOut = useCallback(async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      setMe(await logoutMe());
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Sign-out failed");
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [authBusy]);
 
   const openSession = useCallback(async (id: string) => {
     setView("chat");
@@ -744,9 +825,38 @@ export function ConsoleView() {
             </button>
             <div className="console-footer-row console-footer-row--user">
               <span className="console-footer-icon">
-                <img src={userIcon} alt="" />
+                {me?.picture_url ? (
+                  <img
+                    src={me.picture_url}
+                    alt=""
+                    className="console-footer-avatar"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <img src={userIcon} alt="" />
+                )}
               </span>
-              <span className="console-footer-name">{USER_NAME}</span>
+              {me?.signed_in ? (
+                <button
+                  type="button"
+                  className="console-footer-name console-footer-name-button"
+                  title={me.username ? `@${me.username} · Sign out` : "Sign out"}
+                  disabled={authBusy}
+                  onClick={() => void onSignOut()}
+                >
+                  {me.display_name}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="console-footer-name console-footer-name-button"
+                  disabled={authBusy}
+                  title="Sign in or create a Mesh account"
+                  onClick={() => setAuthOpen(true)}
+                >
+                  Sign in
+                </button>
+              )}
               <button
                 type="button"
                 className="console-footer-icon console-icon-button"
@@ -809,7 +919,7 @@ export function ConsoleView() {
       ) : (
         <main className="console-main" data-node-id="19:67">
           <h1 className="console-greet" data-node-id="19:68">
-            {greetingFor(USER_NAME)}
+            {greetingFor(me?.display_name ?? null)}
           </h1>
           {voiceBar}
           {inputRow(true)}
@@ -831,6 +941,16 @@ export function ConsoleView() {
           onStopSpeaking={stopSpeaking}
           onCancel={cancelTurn}
           onMinimize={minimizeVoice}
+        />
+      )}
+
+      {authOpen && (
+        <AuthModal
+          busy={authBusy}
+          onClose={() => !authBusy && setAuthOpen(false)}
+          onLogin={onLogin}
+          onRegister={onRegister}
+          onGoogle={onGoogle}
         />
       )}
     </div>

@@ -6,11 +6,13 @@ from pathlib import Path
 from collections.abc import Awaitable, Callable
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from mesh.auth import accounts as mesh_accounts
+from mesh.auth import google_oidc
 from mesh.core import connections, skills
 from mesh.llm import catalog
 from mesh.llm.switch import LLMSwitch
@@ -102,7 +104,78 @@ async def broadcast_state(state: str, text: str | None = None, source: str = "vo
     await broadcast({"type": "state", "state": state, "text": text, "source": source})
 
 
-# ---- console: sessions, typed turns, mcp status ----
+# ---- console: identity, sessions, typed turns, mcp status ----
+
+def _bearer_token(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    kind, _, value = authorization.partition(" ")
+    if kind.lower() != "bearer" or not value:
+        return None
+    return value.strip()
+
+
+class AuthRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=32)
+    password: str = Field(min_length=1, max_length=256)
+    display_name: str | None = Field(default=None, max_length=64)
+
+
+@app.get("/api/me")
+async def api_me(authorization: str | None = Header(default=None)) -> dict:
+    token = _bearer_token(authorization)
+    return await asyncio.to_thread(mesh_accounts.get_me, token)
+
+
+@app.post("/api/auth/register")
+async def api_register(request: AuthRequest) -> dict:
+    display_name = (request.display_name or request.username).strip()
+    result = await asyncio.to_thread(
+        mesh_accounts.register, request.username, request.password, display_name
+    )
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error") or "Registration failed")
+    await broadcast({"type": "me_changed", "me": result["me"]})
+    return result
+
+
+@app.post("/api/auth/login")
+async def api_login(request: AuthRequest) -> dict:
+    result = await asyncio.to_thread(mesh_accounts.login, request.username, request.password)
+    if not result.get("ok"):
+        raise HTTPException(status_code=401, detail=result.get("error") or "Login failed")
+    await broadcast({"type": "me_changed", "me": result["me"]})
+    return result
+
+
+@app.get("/api/auth/providers")
+async def api_auth_providers() -> dict:
+    return {
+        "password": True,
+        "google": google_oidc.google_login_configured(),
+    }
+
+
+@app.post("/api/auth/google")
+async def api_google_login() -> dict:
+    # Opens the system browser + local callback; can take up to ~2 minutes.
+    result = await asyncio.to_thread(google_oidc.login_with_google)
+    if not result.get("ok"):
+        raise HTTPException(
+            status_code=int(result.get("status_code") or 400),
+            detail=result.get("error") or "Google sign-in failed",
+        )
+    await broadcast({"type": "me_changed", "me": result["me"]})
+    return result
+
+
+@app.post("/api/auth/logout")
+async def api_logout(authorization: str | None = Header(default=None)) -> dict:
+    token = _bearer_token(authorization)
+    result = await asyncio.to_thread(mesh_accounts.logout, token)
+    await broadcast({"type": "me_changed", "me": result["me"]})
+    return result
+
 
 @app.get("/api/mcp")
 async def api_mcp_status() -> dict:

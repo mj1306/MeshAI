@@ -35,7 +35,35 @@ if [ ! -f models/kokoro/voices-v1.0.bin ]; then
 fi
 
 echo "Downloading wake-word/VAD model files..."
-uv run python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'], target_directory='models/openwakeword')"
+mkdir -p models/openwakeword
+# openwakeword 0.6+ exposes download_models; 0.4 (used on macOS/Linux with
+# Python 3.12) still ships the ONNX files inside the package.
+uv run python - <<'PY'
+from pathlib import Path
+import shutil
+
+dest = Path("models/openwakeword")
+needed = [
+    "hey_jarvis_v0.1.onnx",
+    "melspectrogram.onnx",
+    "embedding_model.onnx",
+    "silero_vad.onnx",
+]
+if all((dest / name).exists() for name in needed):
+    print("Wake-word models already present.")
+else:
+    try:
+        from openwakeword.utils import download_models
+        download_models(model_names=["hey_jarvis"], target_directory=str(dest))
+    except ImportError:
+        import openwakeword
+        src = Path(openwakeword.__file__).parent / "resources" / "models"
+        for name in needed:
+            target = dest / name
+            if not target.exists():
+                shutil.copy2(src / name, target)
+                print(f"Copied {name}")
+PY
 
 echo ""
 echo "Setup complete. Edit .env and set the API key for your desired LLM provider, then run:"

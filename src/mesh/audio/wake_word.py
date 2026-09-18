@@ -14,14 +14,31 @@ SAMPLE_RATE = 16_000
 FRAME_SAMPLES = 1280
 
 
+def _load_wake_word_model(model_dir: Path, wake_word_name: str) -> Model:
+    """Load openWakeWord across 0.4 (bundled models) and 0.6+ APIs."""
+    model_path = str(model_dir / f"{wake_word_name}.onnx")
+    melspec = str(model_dir / "melspectrogram.onnx")
+    embedding = str(model_dir / "embedding_model.onnx")
+    try:
+        # 0.6+: wakeword_models + shortened feature path kwargs
+        return Model(
+            wakeword_models=[model_path],
+            inference_framework="onnx",
+            melspec_model_path=melspec,
+            embedding_model_path=embedding,
+        )
+    except TypeError:
+        # 0.4: wakeword_model_paths + *_onnx_model_path kwargs
+        return Model(
+            wakeword_model_paths=[model_path],
+            melspec_onnx_model_path=melspec,
+            embedding_onnx_model_path=embedding,
+        )
+
+
 class WakeWordDetector:
     def __init__(self, model_dir: Path, wake_word_name: str, threshold: float = 0.5) -> None:
-        self._model = Model(
-            wakeword_models=[str(model_dir / f"{wake_word_name}.onnx")],
-            inference_framework="onnx",
-            melspec_model_path=str(model_dir / "melspectrogram.onnx"),
-            embedding_model_path=str(model_dir / "embedding_model.onnx"),
-        )
+        self._model = _load_wake_word_model(model_dir, wake_word_name)
         self._wake_word_name = wake_word_name
         self._threshold = threshold
         self._paused = threading.Event()

@@ -10,6 +10,7 @@
   --console-text-dim: rgb(255 255 255 / 0.5);
   --console-sidebar-edge: rgb(255 255 255 / 0.14);
   --console-divider: rgb(255 255 255 / 0.18);
+  --console-radius: 16px;
 
   position: fixed;
   inset: 0;
@@ -18,6 +19,7 @@
   color: var(--console-text);
   font-family: var(--font-sans);
   overflow: hidden;
+  border-radius: var(--console-radius);
   user-select: none;
 }
 
@@ -243,6 +245,8 @@
 }
 .console-footer-row--user {
   font-weight: 500;
+  /* same left padding as Insights/Logs (30u from .console-footer-row) */
+  padding-right: calc(18 * var(--u));
 }
 .console-footer-row:hover {
   background: var(--console-surface);
@@ -263,8 +267,176 @@
   min-width: 1px;
 }
 .console-footer-name {
-  width: calc(305 * var(--u));
-  flex-shrink: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.console-footer-name-button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+.console-footer-name-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.console-auth-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(24px, 4vw, 64px);
+  background: rgb(0 0 0 / 0.72);
+}
+.console-auth-modal {
+  box-sizing: border-box;
+  width: min(92vw, 560px);
+  min-height: min(72vh, 640px);
+  padding: clamp(32px, 4vw, 48px);
+  border-radius: 20px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: #0a0a0a;
+  color: #ffffff;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.55);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.console-auth-title {
+  margin: 0;
+  font-size: clamp(28px, 3.2vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+.console-auth-copy {
+  margin: 10px 0 28px;
+  color: rgb(255 255 255 / 0.55);
+  font-size: clamp(14px, 1.4vw, 16px);
+  line-height: 1.45;
+}
+.console-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.console-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.7);
+}
+.console-auth-field input {
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 12px;
+  padding: 14px 16px;
+  font: inherit;
+  font-size: 15px;
+  background: #161616;
+  color: #ffffff;
+  outline: none;
+}
+.console-auth-field input::placeholder {
+  color: rgb(255 255 255 / 0.35);
+}
+.console-auth-field input:focus {
+  border-color: rgb(255 255 255 / 0.4);
+}
+.console-auth-field input:disabled {
+  opacity: 0.55;
+}
+.console-auth-error {
+  margin: 0;
+  color: #ff8e8e;
+  font-size: 13px;
+}
+.console-auth-submit,
+.console-auth-switch,
+.console-auth-google {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.console-auth-google {
+  width: 100%;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 999px;
+  padding: 14px 18px;
+  background: #ffffff;
+  color: #0a0a0a;
+  font-size: 15px;
+  font-weight: 600;
+}
+.console-auth-google:hover:not(:disabled) {
+  background: #f2f2f2;
+}
+.console-auth-google:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.console-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 22px 0;
+  color: rgb(255 255 255 / 0.45);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.console-auth-divider::before,
+.console-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgb(255 255 255 / 0.18);
+}
+.console-auth-submit {
+  margin-top: 6px;
+  padding: 14px 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0a0a0a;
+  font-size: 15px;
+  font-weight: 600;
+}
+.console-auth-submit:hover:not(:disabled) {
+  background: #f2f2f2;
+}
+.console-auth-hint {
+  margin: 14px 0 0;
+  color: rgb(255 255 255 / 0.45);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.console-footer-avatar {
+  border-radius: 50%;
+  object-fit: cover;
+}
+.console-auth-submit:disabled,
+.console-auth-switch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.console-auth-switch {
+  margin-top: 18px;
+  width: 100%;
+  background: transparent;
+  color: rgb(255 255 255 / 0.65);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+}
+.console-auth-switch:hover:not(:disabled) {
+  color: #ffffff;
 }
 
 /* ---- Main (19:67): centered block, 35 gap ------------------------- */

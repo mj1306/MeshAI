@@ -17,7 +17,7 @@ function MeshWidget() {
   const { state, text, toggleListen } = useMeshSocket();
 
   return (
-    <div className="flex h-screen w-screen items-start justify-end bg-transparent p-4">
+    <div className="flex h-screen w-screen items-start justify-center bg-transparent p-4">
       <Widget state={state} text={text} onToggleListen={toggleListen} />
     </div>
   );
