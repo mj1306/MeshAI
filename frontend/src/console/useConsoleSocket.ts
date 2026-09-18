@@ -30,7 +30,13 @@ interface ReviewEvent {
   counts: { emails: number; artifacts: number };
 }
 
-type ServerEvent = TurnEvent | StateEvent | SpeechEvent | ReviewEvent | { type: "sessions_changed" };
+interface ModelEvent {
+  type: "model_changed";
+  provider: string;
+  model: string;
+}
+
+type ServerEvent = TurnEvent | StateEvent | SpeechEvent | ReviewEvent | ModelEvent | { type: "sessions_changed" };
 
 const WS_URL = API.replace(/^http/, "ws") + "/ws";
 const RECONNECT_DELAY_MS = 1500;
@@ -44,6 +50,7 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
   const [sessionsVersion, setSessionsVersion] = useState(0);
   const [reviewCounts, setReviewCounts] = useState({ emails: 0, artifacts: 0 });
   const [reviewVersion, setReviewVersion] = useState(0);
+  const [model, setModel] = useState<{ provider: string; model: string } | null>(null);
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
   const onTurnRef = useRef(onTurn);
@@ -84,6 +91,8 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
         } else if (parsed.type === "review_changed") {
           setReviewCounts(parsed.counts);
           setReviewVersion((v) => v + 1);
+        } else if (parsed.type === "model_changed") {
+          setModel({ provider: parsed.provider, model: parsed.model });
         }
       };
       ws.onclose = () => {
@@ -128,6 +137,8 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
     reviewCounts,
     reviewVersion,
     setReviewCounts,
+    model,
+    setModel,
     connected,
     startListening,
     stopSpeaking,

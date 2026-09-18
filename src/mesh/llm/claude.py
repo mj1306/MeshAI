@@ -144,7 +144,8 @@ class ClaudeClient(LLMClient):
 
     @staticmethod
     def _to_wire(message: Message) -> dict:
-        if message.provider_raw is not None:
+        # only our own raw blocks; a gemini Content from before a model switch is rebuilt below
+        if isinstance(message.provider_raw, list):
             return {"role": "assistant", "content": message.provider_raw}
         if message.tool_results:
             return {

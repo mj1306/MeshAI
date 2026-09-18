@@ -79,7 +79,7 @@ class GeminiClient(LLMClient):
     ) -> LLMResponse:
         response = await self._client.aio.models.generate_content(
             model=self._model,
-            contents=[self._to_wire(message) for message in history],
+            contents=self._wire_history(history),
             config=self._config(system, tools, dynamic_context),
         )
         parts = []
@@ -114,7 +114,7 @@ class GeminiClient(LLMClient):
     ) -> AsyncIterator[StreamEvent]:
         stream = await self._client.aio.models.generate_content_stream(
             model=self._model,
-            contents=[self._to_wire(message) for message in history],
+            contents=self._wire_history(history),
             config=self._config(system, tools, dynamic_context),
         )
 
@@ -169,9 +169,17 @@ class GeminiClient(LLMClient):
             )
         )
 
+    @classmethod
+    def _wire_history(cls, history: list[Message]) -> list[types.Content]:
+        # gemini matches results to calls by function name. our ids are the
+        # names already, unless the turn came from claude before a switch
+        names = {call.id: call.name for m in history for call in m.tool_calls}
+        return [cls._to_wire(message, names) for message in history]
+
     @staticmethod
-    def _to_wire(message: Message) -> types.Content:
-        if message.provider_raw is not None:
+    def _to_wire(message: Message, names: dict[str, str] | None = None) -> types.Content:
+        # only our own Content; claude blocks from before a model switch are rebuilt below
+        if isinstance(message.provider_raw, types.Content):
             return message.provider_raw
         if message.tool_results:
             return types.Content(
@@ -182,7 +190,7 @@ class GeminiClient(LLMClient):
                 role="user",
                 parts=[
                     types.Part.from_function_response(
-                        name=result.tool_call_id,
+                        name=(names or {}).get(result.tool_call_id, result.tool_call_id),
                         response={"result": result.content},
                     )
                     for result in message.tool_results

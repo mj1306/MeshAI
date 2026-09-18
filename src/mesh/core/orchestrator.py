@@ -837,6 +837,7 @@ async def main() -> None:
             hud_server.stop_speaking_handler = stop_speaking
             hud_server.mcp_status_provider = mcp.status_report
             hud_server.cancel_turn_handler = cancel_turn
+            hud_server.model_switch = llm
             if settings.startup_greeting_enabled:
                 try:
                     await _greet_user(llm, speaker, history)
@@ -863,6 +864,7 @@ async def main() -> None:
         hud_server.stop_speaking_handler = None
         hud_server.cancel_turn_handler = None
         hud_server.mcp_status_provider = None
+        hud_server.model_switch = None
         if hud_task is not None:
             hud_task.cancel()
 

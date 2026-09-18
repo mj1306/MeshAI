@@ -12,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from mesh.core import connections, skills
+from mesh.llm import catalog
+from mesh.llm.switch import LLMSwitch
 from mesh.logging import get_logger
 from mesh.storage import review, sessions, toolprefs, uploads
 
@@ -39,6 +41,7 @@ review_actions: object | None = None
 forget_histories: Callable[[], None] | None = None
 active_session_id: str | None = None
 mcp_status_provider: Callable[[], list[dict]] | None = None
+model_switch: LLMSwitch | None = None
 
 
 @app.websocket("/ws")
@@ -381,6 +384,35 @@ async def api_artifact_download(artifact_id: str) -> FileResponse:
     if a is None:
         raise HTTPException(status_code=404, detail="No such artifact")
     return FileResponse(review.artifact_path(a), filename=a["filename"])
+
+
+# ---- model ----
+
+@app.get("/api/models")
+async def api_models() -> dict:
+    current = (
+        {"provider": model_switch.provider, "model": model_switch.model}
+        if model_switch is not None
+        else None
+    )
+    return {"current": current, "providers": await catalog.listing()}
+
+
+class ModelChoice(BaseModel):
+    provider: str
+    model: str
+
+
+@app.put("/api/model")
+async def api_model_select(choice: ModelChoice) -> dict:
+    if model_switch is None:
+        raise HTTPException(status_code=503, detail="Mesh is still starting.")
+    try:
+        model_switch.select(choice.provider, choice.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await broadcast({"type": "model_changed", "provider": choice.provider, "model": choice.model})
+    return {"provider": choice.provider, "model": choice.model}
 
 
 # ---- connections ----
