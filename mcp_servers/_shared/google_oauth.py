@@ -4,84 +4,37 @@ server that acts as the user on their own Google account (Gmail, Calendar,
 ...).
 """
 
-import base64
-import hashlib
-import http.server
-import json
-import os
-import secrets
 import threading
 import time
-import urllib.parse
-import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
 
+from mcp_servers._shared.oauth_loopback import authorize, load_token, save_token
 from mesh.logging import get_logger
 
 logger = get_logger(__name__)
 
-OAUTH_CALLBACK_TIMEOUT_SECONDS = 120
+AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+
+# gmail.compose is the narrowest scope that allows drafts.create, but it
+# also allows sending. the draft-only guarantee is enforced in the gmail
+# server's code, not by the grant - treat the token file accordingly.
+GMAIL_SCOPES = (
+    "https://www.googleapis.com/auth/gmail.compose "
+    "https://www.googleapis.com/auth/gmail.readonly"
+)
+CALENDAR_SCOPES = (
+    "https://www.googleapis.com/auth/calendar.events "
+    "https://www.googleapis.com/auth/calendar.readonly"
+)
 
 
 class TokenRefreshError(Exception):
     pass
-
-
-def _pkce_pair() -> tuple[str, str]:
-    verifier = secrets.token_urlsafe(64)
-    digest = hashlib.sha256(verifier.encode()).digest()
-    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
-    return verifier, challenge
-
-
-class _CallbackHandler(http.server.BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        parsed = urllib.parse.urlparse(self.path)
-        expected_path = self.server.callback_path  # type: ignore[attr-defined]
-        if parsed.path != expected_path:
-            self.send_response(404)
-            self.end_headers()
-            return
-
-        params = urllib.parse.parse_qs(parsed.query)
-        state = params.get("state", [None])[0]
-        expected_state = self.server.expected_state  # type: ignore[attr-defined]
-        if not state or not secrets.compare_digest(state, expected_state):
-            # Doesn't match what we handed out in the auth URL - could be a
-            # forged callback from another local process/page. Reject it
-            # and keep waiting for the real one rather than accepting it.
-            self.send_response(400)
-            self.send_header("Content-Type", "text/html")
-            self.end_headers()
-            self.wfile.write(b"<html><body>Invalid request.</body></html>")
-            return
-
-        error = params.get("error", [None])[0]
-        if error:
-            self.server.oauth_error = error  # type: ignore[attr-defined]
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html")
-            self.end_headers()
-            self.wfile.write(b"<html><body>Login cancelled. You can close this tab.</body></html>")
-            return
-
-        code = params.get("code", [None])[0]
-        if not code:
-            self.send_response(400)
-            self.end_headers()
-            return
-
-        self.server.auth_code = code  # type: ignore[attr-defined]
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html")
-        self.end_headers()
-        self.wfile.write(b"<html><body>Connected. You can close this tab.</body></html>")
-
-    def log_message(self, *args: object) -> None:
-        pass
 
 
 @dataclass
@@ -112,71 +65,29 @@ class GoogleOAuthClient:
 
     def _run_oauth_flow(self) -> dict | None:
         c = self._config
-        redirect_uri = c.redirect_uri
-        parsed_redirect = urllib.parse.urlparse(redirect_uri)
-        if parsed_redirect.hostname not in ("127.0.0.1", "localhost"):
-            logger.warning(f"{c.service_name}_redirect_uri_invalid", redirect_uri=redirect_uri)
-            return None
-        port = parsed_redirect.port or c.default_port
-
-        try:
-            server = http.server.HTTPServer(("127.0.0.1", port), _CallbackHandler)
-        except OSError as exc:
-            logger.warning(f"{c.service_name}_oauth_bind_failed", port=port, error=str(exc))
-            return None
-
-        server.auth_code = None  # type: ignore[attr-defined]
-        server.oauth_error = None  # type: ignore[attr-defined]
-        server.callback_path = parsed_redirect.path or "/"  # type: ignore[attr-defined]
-        state = secrets.token_urlsafe(32)
-        server.expected_state = state  # type: ignore[attr-defined]
-        verifier, challenge = _pkce_pair()
-
-        auth_url = "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(
+        result = authorize(
+            c.service_name,
+            AUTHORIZE_URL,
             {
-                "client_id": c.client_id,
-                "response_type": "code",
-                "redirect_uri": redirect_uri,
+                "client_id": c.client_id or "",
                 "scope": c.scopes,
                 "access_type": "offline",
                 "prompt": "consent",
-                "state": state,
-                "code_challenge": challenge,
-                "code_challenge_method": "S256",
-            }
+            },
+            c.redirect_uri,
+            c.default_port,
         )
-        logger.info(f"{c.service_name}_oauth_flow_started")
-        try:
-            opened = webbrowser.open(auth_url)
-        except OSError as exc:
-            logger.warning(f"{c.service_name}_browser_open_failed", error=str(exc))
-            opened = False
-        if not opened:
-            logger.warning(f"{c.service_name}_oauth_manual_url", url=auth_url)
-
-        server.timeout = 5
-        deadline = time.time() + OAUTH_CALLBACK_TIMEOUT_SECONDS
-        while (
-            server.auth_code is None  # type: ignore[attr-defined]
-            and server.oauth_error is None  # type: ignore[attr-defined]
-            and time.time() < deadline
-        ):
-            server.handle_request()
-        server.server_close()
-
-        if server.oauth_error:  # type: ignore[attr-defined]
-            logger.info(f"{c.service_name}_oauth_declined", error=server.oauth_error)  # type: ignore[attr-defined]
+        if result is None:
             return None
-        if server.auth_code is None:  # type: ignore[attr-defined]
-            return None
+        code, verifier = result
 
         try:
             response = httpx.post(
-                "https://oauth2.googleapis.com/token",
+                TOKEN_URL,
                 data={
                     "grant_type": "authorization_code",
-                    "code": server.auth_code,  # type: ignore[attr-defined]
-                    "redirect_uri": redirect_uri,
+                    "code": code,
+                    "redirect_uri": c.redirect_uri,
                     "client_id": c.client_id,
                     "client_secret": c.client_secret,
                     "code_verifier": verifier,
@@ -194,32 +105,16 @@ class GoogleOAuthClient:
         return data
 
     def _load_saved_token(self) -> dict | None:
-        if not self._config.token_path.exists():
-            return None
-        try:
-            return json.loads(self._config.token_path.read_text())
-        except (json.JSONDecodeError, OSError):
-            return None
+        return load_token(self._config.token_path)
 
     def _save_token(self, token_data: dict) -> None:
-        path = self._config.token_path
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        tmp_path = path.with_name(path.name + ".tmp")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-        try:
-            fd = os.open(tmp_path, flags, 0o600)
-        except FileExistsError:
-            tmp_path.unlink(missing_ok=True)
-            fd = os.open(tmp_path, flags, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump(token_data, f)
-        os.replace(tmp_path, path)
+        save_token(self._config.token_path, token_data)
 
     def _refresh_user_token(self, refresh_token: str) -> dict | None:
         c = self._config
         try:
             response = httpx.post(
-                "https://oauth2.googleapis.com/token",
+                TOKEN_URL,
                 data={
                     "grant_type": "refresh_token",
                     "refresh_token": refresh_token,
@@ -302,15 +197,44 @@ class GoogleOAuthClient:
                     return refreshed["access_token"], None
                 # else: refresh token was rejected outright, fall through to re-auth
 
-            token_data = self._run_oauth_flow()
+            token_data, error = self._login_locked()
             if token_data is None:
-                return None, f"{c.service_name} login didn't complete. Please try again."
-
-            address, error = self._fetch_and_pin_address(token_data["access_token"])
-            if error:
                 return None, error
-            token_data["verified_address"] = address
-
-            self._save_token(token_data)
-            self._cache_access_token(token_data)
             return token_data["access_token"], None
+
+    def _login_locked(self) -> tuple[dict | None, str | None]:
+        c = self._config
+        token_data = self._run_oauth_flow()
+        if token_data is None:
+            return None, f"{c.service_name} login didn't complete. Please try again."
+
+        address, error = self._fetch_and_pin_address(token_data["access_token"])
+        if error:
+            return None, error
+        token_data["verified_address"] = address
+
+        self._save_token(token_data)
+        self._cache_access_token(token_data)
+        return token_data, None
+
+    def login(self) -> tuple[dict | None, str | None]:
+        """always goes through the browser, even with a saved login"""
+        with self._token_lock:
+            return self._login_locked()
+
+    def account(self) -> str | None:
+        """address of the saved login, no network"""
+        saved = self._load_saved_token()
+        return saved.get("verified_address") if saved else None
+
+    def logout(self) -> None:
+        """drops the saved login and asks google to revoke it (best effort)"""
+        saved = self._load_saved_token()
+        token = (saved or {}).get("refresh_token") or (saved or {}).get("access_token")
+        if token:
+            try:
+                httpx.post(REVOKE_URL, data={"token": token}, timeout=10)
+            except httpx.HTTPError as exc:
+                logger.warning(f"{self._config.service_name}_revoke_failed", error=str(exc))
+        self._config.token_path.unlink(missing_ok=True)
+        self.invalidate_cache()

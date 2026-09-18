@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 import httpx
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers._shared.google_oauth import GoogleOAuthClient, GoogleOAuthConfig
+from mcp_servers._shared.google_oauth import CALENDAR_SCOPES, GoogleOAuthClient, GoogleOAuthConfig
 from mesh.config import settings
 from mesh.logging import configure_subprocess_logging, get_logger
 
@@ -52,10 +52,7 @@ _oauth = GoogleOAuthClient(
         redirect_uri=settings.calendar_redirect_uri,
         default_port=8890,
         token_path=settings.calendar_token_path,
-        scopes=(
-            "https://www.googleapis.com/auth/calendar.events "
-            "https://www.googleapis.com/auth/calendar.readonly"
-        ),
+        scopes=CALENDAR_SCOPES,
         expected_address=settings.calendar_expected_address,
         verify_url="https://www.googleapis.com/calendar/v3/calendars/primary",
         verify_field="id",
