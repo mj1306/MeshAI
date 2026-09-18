@@ -204,7 +204,12 @@ export function VoiceSphere({
       const u = radius / REFERENCE_RADIUS;
       const markScale = Math.max(u, 0.18);
 
-      ctx.clearRect(0, 0, width, height);
+      // whole bitmap, not width×height: dpr rounding can leave a device-pixel
+      // column/row outside that box, and the halo would pile up there
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
 
       // halo
       const haloR = radius * 1.75;
