@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/mj1306/MeshAI/compare/v0.5.0...v0.6.0) (2026-09-18)
+
+
+### Features
+
+* **console:** model picker in the input pill ([#56](https://github.com/mj1306/MeshAI/issues/56)) ([e18d4e3](https://github.com/mj1306/MeshAI/commit/e18d4e3f9466da0a86566622b4429f7e987aa4eb))
+
 ## [0.5.0](https://github.com/mj1306/MeshAI/compare/v0.4.0...v0.5.0) (2026-09-18)
 
 
