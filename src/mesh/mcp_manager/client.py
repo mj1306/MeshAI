@@ -14,6 +14,7 @@ from mesh.config import settings
 from mesh.logging import LOG_DIR, get_logger
 from mesh.mcp_manager.remote import google_bearer_auth
 from mesh.mcp_manager.setup import requirements_for
+from mesh.storage import toolprefs
 
 logger = get_logger(__name__)
 
@@ -103,7 +104,8 @@ class MCPManager:
         self._config_path = config_path
         self._sessions_by_tool: dict[str, ClientSession] = {}
         self._all_sessions_by_tool: dict[str, ClientSession] = {}
-        self.tool_schemas: list[dict] = []
+        # every allowlisted tool; tool_schemas drops the ones switched off
+        self._schemas: list[dict] = []
         # server name -> the tool names it advertised, filled in as each
         # server finishes its handshake.
         self.connected_servers: dict[str, list[str]] = {}
@@ -141,7 +143,7 @@ class MCPManager:
             if tool.name in confirm:
                 description += _CONFIRM_SUFFIX
             self._sessions_by_tool[tool.name] = session
-            self.tool_schemas.append(
+            self._schemas.append(
                 {
                     "name": tool.name,
                     "description": description,
@@ -275,6 +277,11 @@ class MCPManager:
             if isinstance(result, Exception):
                 logger.warning("mcp_server_shutdown_error", error=str(result))
 
+    @property
+    def tool_schemas(self) -> list[dict]:
+        off = toolprefs.disabled()
+        return [schema for schema in self._schemas if schema["name"] not in off]
+
     def status_report(self) -> list[dict]:
         """
         One entry per configured server, in config order, for the
@@ -283,7 +290,10 @@ class MCPManager:
           needs_setup  missing a key, a sign-in, a program (see requirements)
           unavailable  tried to start and couldn't (see reason)
           off          deliberately not started this session
+        Each tool carries `enabled` (the yaml allowlist) and `on` (the
+        user's toggle); the model sees it only when both hold.
         """
+        off = toolprefs.disabled()
         report = []
         for name, kind in self.server_kinds.items():
             requirements = [
@@ -306,7 +316,10 @@ class MCPManager:
                     "status": status,
                     "reason": reason,
                     "requirements": requirements,
-                    "tools": self.server_tools.get(name, []),
+                    "tools": [
+                        {**tool, "on": tool["name"] not in off}
+                        for tool in self.server_tools.get(name, [])
+                    ],
                 }
             )
         return report
@@ -315,6 +328,9 @@ class MCPManager:
         session = (self._all_sessions_by_tool if hidden else self._sessions_by_tool).get(name)
         if session is None:
             raise ValueError(f"No connected MCP server exposes tool '{name}'")
+        if not hidden and name in toolprefs.disabled():
+            # the model can still name a tool it saw earlier in the conversation
+            return f"The {name} tool is switched off in Mesh's settings."
         try:
             result = await session.call_tool(name, arguments)
         except MCPError as exc:

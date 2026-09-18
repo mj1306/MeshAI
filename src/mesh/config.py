@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     uploads_dir: Path = REPO_ROOT / ".mesh_uploads"
     artifacts_dir: Path = REPO_ROOT / ".mesh_artifacts"
     skills_dir: Path = REPO_ROOT / ".mesh_skills"
+    # Tools switched off from the console's connections / MCP pages.
+    tool_prefs_path: Path = REPO_ROOT / ".mesh_tools.json"
     # Skip remote (url:) MCP servers at startup. For CI, where nobody can
     # complete an OAuth login; local servers still start and are checked.
     mcp_skip_remote: bool = False

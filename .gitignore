@@ -49,6 +49,7 @@ models/
 .mesh_uploads/
 .mesh_artifacts/
 .mesh_skills/
+.mesh_tools.json
 
 # --- OS junk ---
 # Windows

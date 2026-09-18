@@ -1,6 +1,7 @@
 import asyncio
 import json
 import threading
+from dataclasses import asdict
 from pathlib import Path
 from collections.abc import Awaitable, Callable
 
@@ -10,9 +11,9 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from mesh.core import skills
+from mesh.core import connections, skills
 from mesh.logging import get_logger
-from mesh.storage import review, sessions, uploads
+from mesh.storage import review, sessions, toolprefs, uploads
 
 logger = get_logger(__name__)
 
@@ -380,6 +381,56 @@ async def api_artifact_download(artifact_id: str) -> FileResponse:
     if a is None:
         raise HTTPException(status_code=404, detail="No such artifact")
     return FileResponse(review.artifact_path(a), filename=a["filename"])
+
+
+# ---- connections ----
+
+@app.get("/api/connections")
+async def api_connections() -> list[dict]:
+    return [asdict(c) for c in await asyncio.to_thread(connections.listing)]
+
+
+@app.get("/api/connections/{name}")
+async def api_connection(name: str) -> dict:
+    servers = await asyncio.to_thread(mcp_status_provider) if mcp_status_provider else []
+    found = await asyncio.to_thread(connections.detail, name, servers)
+    if found is None:
+        raise HTTPException(status_code=404, detail="No such connection")
+    return found
+
+
+class ToolToggle(BaseModel):
+    enabled: bool
+
+
+@app.patch("/api/tools/{name}")
+async def api_tool_toggle(name: str, body: ToolToggle) -> dict:
+    await asyncio.to_thread(toolprefs.set_enabled, name, body.enabled)
+    logger.info("tool_toggled", tool=name, enabled=body.enabled)
+    await broadcast({"type": "tools_changed"})
+    return {"name": name, "enabled": body.enabled}
+
+
+@app.post("/api/connections/{name}/connect")
+async def api_connection_connect(name: str) -> dict:
+    try:
+        account, error = await asyncio.to_thread(connections.connect, name)
+    except connections.Busy:
+        raise HTTPException(status_code=409, detail="A sign-in is already open in the browser.")
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    await broadcast({"type": "connections_changed"})
+    return {"account": account}
+
+
+@app.post("/api/connections/{name}/disconnect")
+async def api_connection_disconnect(name: str) -> dict:
+    try:
+        await asyncio.to_thread(connections.disconnect, name)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await broadcast({"type": "connections_changed"})
+    return {"ok": True}
 
 
 # ---- skills ----

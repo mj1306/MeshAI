@@ -67,6 +67,19 @@ export interface ServerTool {
   description: string;
   // false = server has it but config leaves it out
   enabled: boolean;
+  // the user's switch; the model only sees a tool when both are true
+  on: boolean;
+}
+
+export async function setToolEnabled(name: string, enabled: boolean): Promise<void> {
+  await json(
+    await fetch(`${API}/api/tools/${encodeURIComponent(name)}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled }),
+    }),
+    "tool",
+  );
 }
 
 export interface ServerRequirement {
@@ -82,6 +95,38 @@ export interface ServerReport {
   reason: string | null;
   requirements: ServerRequirement[];
   tools: ServerTool[];
+}
+
+export interface Connection {
+  name: string;
+  label: string;
+  services: string[];
+  configured: boolean;
+  signed_in: boolean;
+  account: string | null;
+  setup_hint: string;
+}
+
+export async function listConnections(): Promise<Connection[]> {
+  return json(await fetch(`${API}/api/connections`), "connections");
+}
+
+export interface ConnectionDetail extends Connection {
+  permissions: { scope: string; label: string }[];
+  servers: ServerReport[];
+}
+
+export async function getConnection(name: string): Promise<ConnectionDetail> {
+  return json(await fetch(`${API}/api/connections/${name}`), "connection");
+}
+
+// opens the browser and resolves once the sign-in finishes (or fails)
+export async function connectAccount(name: string): Promise<{ account: string | null }> {
+  return json(await fetch(`${API}/api/connections/${name}/connect`, { method: "POST" }), "sign in");
+}
+
+export async function disconnectAccount(name: string): Promise<void> {
+  await json(await fetch(`${API}/api/connections/${name}/disconnect`, { method: "POST" }), "sign out");
 }
 
 export async function getMcpStatus(): Promise<{ ready: boolean; servers: ServerReport[] }> {
