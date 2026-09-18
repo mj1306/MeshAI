@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/mj1306/MeshAI/compare/v0.4.0...v0.5.0) (2026-09-18)
+
+
+### Features
+
+* **console:** connections page with sign-in, permissions and tool switches ([#54](https://github.com/mj1306/MeshAI/issues/54)) ([2476e22](https://github.com/mj1306/MeshAI/commit/2476e2261bfa7b97b7a7fa41a2d7ae3aec914762))
+
 ## [0.4.0](https://github.com/mj1306/MeshAI/compare/v0.3.2...v0.4.0) (2026-09-17)
 
 
