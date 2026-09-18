@@ -27,7 +27,9 @@ pub fn run() {
         }
       }
 
-      // Status capsule — top-center so it doesn't sit over the console close button.
+      // Status capsule stays hidden at launch — console is the primary surface.
+      // Position it anyway so a later show() lands at top-center, not over the
+      // console close button.
       if let Some(window) = app.get_webview_window("hud") {
         if let Ok(Some(monitor)) = window.primary_monitor() {
           let screen_size = monitor.size();
@@ -39,7 +41,7 @@ pub fn run() {
           let y = HUD_MARGIN_Y;
           let _ = window.set_position(PhysicalPosition::new(x, y));
         }
-        let _ = window.show();
+        let _ = window.hide();
       }
 
       Ok(())
