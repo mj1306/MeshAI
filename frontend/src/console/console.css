@@ -2281,6 +2281,25 @@
   border: 1px solid rgb(196 43 28 / 0.5);
   border-radius: calc(20 * var(--u));
 }
+.console-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16 * var(--u));
+  padding: calc(34 * var(--u)) calc(40 * var(--u));
+  border: 1px solid var(--console-border, rgb(255 255 255 / 0.12));
+  border-radius: calc(20 * var(--u));
+}
+.console-settings-section-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: calc(28 * var(--u));
+}
+.console-settings-section-text {
+  margin: 0;
+  font-size: calc(21 * var(--u));
+  line-height: 1.5;
+  color: var(--console-text-dim);
+}
 .console-danger-title {
   margin: 0;
   font-weight: 600;
