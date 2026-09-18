@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { getMcpStatus, type ServerReport, type ServerStatus } from "./api";
+import { StatusMark } from "./StatusMark";
+import { ToolToggle } from "./ToolToggle";
 
 // display names where the yaml key isn't good enough
 const DISPLAY_NAMES: Record<string, string> = {
@@ -10,7 +12,7 @@ const DISPLAY_NAMES: Record<string, string> = {
   filesystem: "Files",
 };
 
-function displayName(name: string): string {
+export function displayName(name: string): string {
   if (DISPLAY_NAMES[name]) return DISPLAY_NAMES[name];
   const words = name.replace(/[_-]+/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -29,34 +31,10 @@ const STATUS_LABEL: Record<ServerStatus, string> = {
   off: "Off",
 };
 
-function StatusMark({ status, progress }: { status: ServerStatus; progress: number }) {
-  const r = 8;
-  const c = 2 * Math.PI * r;
-  const arc = status === "ready" ? c : status === "needs_setup" ? c * progress : c;
-  return (
-    <svg className="console-tools-mark" viewBox="0 0 20 20" aria-hidden="true" data-status={status}>
-      <circle className="console-tools-mark-track" cx="10" cy="10" r={r} />
-      {status !== "off" && (
-        <circle
-          className="console-tools-mark-arc"
-          cx="10"
-          cy="10"
-          r={r}
-          strokeDasharray={`${arc} ${c}`}
-          transform="rotate(-90 10 10)"
-        />
-      )}
-      {status === "unavailable" && (
-        <line className="console-tools-mark-slash" x1="4.5" y1="15.5" x2="15.5" y2="4.5" />
-      )}
-    </svg>
-  );
-}
-
 function ServerSection({ server, index }: { server: ServerReport; index: number }) {
   const [open, setOpen] = useState(true);
-  const enabled = server.tools.filter((t) => t.enabled);
-  const disabled = server.tools.filter((t) => !t.enabled);
+  const enabled = server.tools.filter((t) => t.enabled && t.on);
+  const disabled = server.tools.filter((t) => !t.enabled || !t.on);
   const met = server.requirements.filter((r) => r.satisfied).length;
   const progress = server.requirements.length ? met / server.requirements.length : 1;
   const attention = server.status === "needs_setup" || server.status === "unavailable";
@@ -122,12 +100,15 @@ function ServerSection({ server, index }: { server: ServerReport; index: number 
           {server.tools.length > 0 && (
             <ul className="console-tools-list">
               {[...enabled, ...disabled].map((tool) => (
-                <li key={tool.name} className="console-tools-tool" data-enabled={tool.enabled}>
-                  <span className="console-tools-tool-name">
-                    {tool.name}
-                    {!tool.enabled && <span className="console-tools-tool-off">off</span>}
-                  </span>
-                  <span className="console-tools-tool-desc">{tool.description}</span>
+                <li key={tool.name} className="console-tools-tool" data-enabled={tool.enabled && tool.on}>
+                  <div className="console-tools-tool-text">
+                    <span className="console-tools-tool-name">
+                      {tool.name}
+                      {!tool.enabled && <span className="console-tools-tool-off">off in config</span>}
+                    </span>
+                    <span className="console-tools-tool-desc">{tool.description}</span>
+                  </div>
+                  <ToolToggle name={tool.name} on={tool.enabled && tool.on} disabled={!tool.enabled} />
                 </li>
               ))}
             </ul>
@@ -170,7 +151,7 @@ export function ToolsView({ connected }: { connected: boolean }) {
 
   const order: Record<ServerStatus, number> = { needs_setup: 0, unavailable: 1, ready: 2, off: 3 };
   const sorted = servers ? [...servers].sort((a, b) => order[a.status] - order[b.status]) : [];
-  const toolCount = sorted.reduce((n, s) => n + s.tools.filter((t) => t.enabled).length, 0);
+  const toolCount = sorted.reduce((n, s) => n + s.tools.filter((t) => t.enabled && t.on).length, 0);
   const attention = sorted.filter((s) => s.status === "needs_setup" || s.status === "unavailable").length;
 
   return (

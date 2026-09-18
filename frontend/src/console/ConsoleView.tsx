@@ -16,6 +16,7 @@ import { ChatView, type ChatMessage } from "./ChatView";
 import { VoiceOverlay, type VoicePhase } from "./VoiceOverlay";
 import { VoiceSphere } from "./VoiceSphere";
 import { ToolsView } from "./ToolsView";
+import { ConnectionsView } from "./ConnectionsView";
 import { ReviewView } from "./ReviewView";
 import { ArtifactsView } from "./ArtifactsView";
 import { useSidebar } from "./useSidebar";
@@ -23,7 +24,7 @@ import { WindowChrome } from "./WindowChrome";
 
 // sidebar + default state = Figma "UI/Default" (17:16)
 
-// mcp is built, the rest are blank for now
+// insights and logs are still blank
 type View = "chat" | "connections" | "mcp" | "review" | "artifacts" | "skills" | "insights" | "logs" | "settings";
 
 const QUICK_ACCESS: { label: string; view: View }[] = [
@@ -759,6 +760,8 @@ export function ConsoleView() {
 
       {view === "mcp" ? (
         <ToolsView connected={connected} />
+      ) : view === "connections" ? (
+        <ConnectionsView connected={connected} />
       ) : view === "review" ? (
         <ReviewView reviewVersion={reviewVersion} onOpenSession={(id) => void openSession(id)} />
       ) : view === "artifacts" ? (

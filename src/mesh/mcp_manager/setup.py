@@ -38,7 +38,7 @@ def _signed_in(service: str, token_path: Path) -> Requirement:
     return Requirement(
         f"Signed in to {service}",
         token_path.is_file(),
-        f"Ask Mesh for something that needs {service}; a sign-in opens in the browser the first time.",
+        f"Sign in to {service} on the Connections page.",
     )
 
 

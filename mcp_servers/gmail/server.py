@@ -16,7 +16,7 @@ from pathlib import Path
 import httpx
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers._shared.google_oauth import GoogleOAuthClient, GoogleOAuthConfig
+from mcp_servers._shared.google_oauth import GMAIL_SCOPES, GoogleOAuthClient, GoogleOAuthConfig
 from mesh.config import settings
 from mesh.logging import configure_subprocess_logging, get_logger
 
@@ -32,15 +32,9 @@ DRAFT_RATE_WINDOW_SECONDS = 3600
 # GUYS PLEASE READ THIS BEFORE YOU START WORKING ON THIS FILE
 # ----------
 
-# gmail.compose is the narrowest scope that allows drafts.create. Note it
-# ALSO authorizes drafts.send / messages.send directly  and is a *restricted* scope, unlike the narrower but
-# draft-incapable gmail.send.
-# This server never calls a send endpoint, but
-# the token itself is capable of sending:
-#  the draft-only guarantee is enforced here in code,
-# not by the OAuth grant. Treat gmail_token_path
-# accordingly (it's a send-capable credential, not a harmless one).
-SCOPES = "https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.readonly"
+# the token can send even though this server only drafts (see GMAIL_SCOPES).
+# never add a send call here.
+SCOPES = GMAIL_SCOPES
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 
 _DRAFT_EMAIL_DESCRIPTION = (
