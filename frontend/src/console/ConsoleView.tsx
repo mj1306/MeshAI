@@ -837,15 +837,12 @@ export function ConsoleView() {
                 )}
               </span>
               {me?.signed_in ? (
-                <button
-                  type="button"
-                  className="console-footer-name console-footer-name-button"
-                  title={me.username ? `@${me.username} · Sign out` : "Sign out"}
-                  disabled={authBusy}
-                  onClick={() => void onSignOut()}
+                <span
+                  className="console-footer-name"
+                  title={me.username ? `@${me.username}` : me.display_name}
                 >
                   {me.display_name}
-                </button>
+                </span>
               ) : (
                 <button
                   type="button"
@@ -905,7 +902,7 @@ export function ConsoleView() {
       ) : view === "skills" ? (
         <SkillsView />
       ) : view === "settings" ? (
-        <SettingsView onWiped={newChat} />
+        <SettingsView me={me} authBusy={authBusy} onSignOut={onSignOut} onWiped={newChat} />
       ) : view !== "chat" ? (
         blankPage
       ) : inChat ? (
