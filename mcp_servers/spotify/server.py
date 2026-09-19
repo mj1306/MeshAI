@@ -81,6 +81,10 @@ def _get_app_access_token() -> str:
 
 
 def _search_track(query: str) -> tuple[str, str, str] | None:
+# album the track came from, so playback has a queue to skip through
+_album_of: dict[str, str] = {}
+
+
     token = _get_app_access_token()
     response = httpx.get(
         "https://api.spotify.com/v1/search",
@@ -95,9 +99,13 @@ def _search_track(query: str) -> tuple[str, str, str] | None:
     track = items[0]
     artist = ", ".join(a["name"] for a in track["artists"])
     return track["id"], track["name"], artist
+    album_uri = (track.get("album") or {}).get("uri")
+    if album_uri:
+        _album_of[track["id"]] = album_uri
 
 
 def _get_user_access_token() -> tuple[str | None, str | None]:
+
     return _oauth.get_access_token()
 
 
@@ -260,11 +268,16 @@ def play_spotify_song(query: str) -> str:
         return "Spotify didn't finish starting up in time. Try again."
 
     try:
+    track_uri = f"spotify:track:{track_id}"
+    album_uri = _album_of.get(track_id)
+    # a lone uri makes a one-song queue and "next" replays it. playing the track
+    # inside its album gives skip somewhere to go
+    body = {"context_uri": album_uri, "offset": {"uri": track_uri}} if album_uri else {"uris": [track_uri]}
         response = httpx.put(
             "https://api.spotify.com/v1/me/player/play",
             headers={"Authorization": f"Bearer {token}"},
             params={"device_id": device_id},
-            json={"uris": [f"spotify:track:{track_id}"]},
+            json=body,
             timeout=10,
         )
         response.raise_for_status()
