@@ -2,9 +2,10 @@ import { useEffect, useRef } from "react";
 import type { MeshState } from "../hooks/useMeshSocket";
 
 // the sphere: ~900 nodes in a network with dust around it, 2d canvas with manual 3d projection.
-// idle drifts, listening brightens, thinking spins + shimmers, speaking pulses
+// idle drifts, listening turns amber, thinking spins + shimmers, speaking spikes nodes in and out
 
 const FOCAL = 2.4;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 const NODE_COUNT = 900;
 const NEIGHBORS = 3;
@@ -21,11 +22,24 @@ const LAYOUT = {
 } as const;
 export type SphereDetail = keyof typeof LAYOUT;
 
-// teal front, deep blue back
-const FRONT = { r: 138, g: 246, b: 233 };
-const BACK = { r: 28, g: 96, b: 128 };
-const EDGE = "94, 231, 223";
-const HALO = "70, 200, 210";
+// teal front, deep blue back; amber set for listening
+const TEAL = {
+  front: { r: 138, g: 246, b: 233 },
+  back: { r: 28, g: 96, b: 128 },
+  edge: { r: 94, g: 231, b: 223 },
+  halo: { r: 70, g: 200, b: 210 },
+};
+const AMBER = {
+  front: { r: 255, g: 214, b: 128 },
+  back: { r: 150, g: 74, b: 18 },
+  edge: { r: 255, g: 186, b: 88 },
+  halo: { r: 236, g: 150, b: 52 },
+};
+type RGB = { r: number; g: number; b: number };
+const mix = (a: RGB, b: RGB, t: number): RGB => ({ r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t) });
+const rgb = (c: RGB) => `${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}`;
+// how far a node punches out/in of the surface while speaking, as a fraction of radius
+const SPIKE = 0.17;
 
 const ENERGY_TARGET: Record<MeshState, number> = {
   idle: 0.14,
@@ -122,8 +136,6 @@ function sprite(size: number, inner: string, outer: string): HTMLCanvasElement {
   return c;
 }
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
 export function VoiceSphere({
   state,
   className,
@@ -145,8 +157,12 @@ export function VoiceSphere({
     const edges = nearestEdges(nodes, NEIGHBORS);
     const dust = makeDust(DUST_COUNT);
     const nodeCount = NODE_COUNT;
-    const glow = sprite(64, "rgba(138, 246, 233, 0.55)", "rgba(138, 246, 233, 0)");
+    const glowTeal = sprite(64, "rgba(138, 246, 233, 0.55)", "rgba(138, 246, 233, 0)");
+    const glowAmber = sprite(64, "rgba(255, 214, 128, 0.55)", "rgba(255, 214, 128, 0)");
     const core = sprite(16, "rgba(255, 255, 255, 1)", "rgba(180, 250, 240, 0)");
+    // slow per-node variation on top of the surface waves while speaking
+    const freq = new Float32Array(nodeCount);
+    for (let i = 0; i < nodeCount; i++) freq[i] = Math.PI * 2 * (0.25 + Math.random() * 0.5);
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let width = 0, height = 0, dpr = 1;
@@ -164,10 +180,14 @@ export function VoiceSphere({
     observer.observe(canvas);
 
     let energy = ENERGY_TARGET[stateRef.current];
+    // 0 = teal, 1 = amber; 0 = smooth surface, 1 = full spikes
+    let warmth = stateRef.current === "listening" ? 1 : 0;
+    let speak = stateRef.current === "speaking" ? 1 : 0;
     let yaw = 0;
     let last = performance.now();
     let frame = 0;
     const projected = new Float32Array(nodeCount * 4); // x, y, depth(0..1), scale
+    const spikes = new Float32Array(nodeCount); // signed, -1..1
     const order = new Uint16Array(nodeCount);
 
     const draw = (now: number) => {
@@ -178,11 +198,17 @@ export function VoiceSphere({
       const current = stateRef.current;
 
       energy = lerp(energy, ENERGY_TARGET[current], 1 - Math.exp(-dt * 3.2));
+      warmth = lerp(warmth, current === "listening" ? 1 : 0, 1 - Math.exp(-dt * 4));
+      speak = lerp(speak, current === "speaking" && !reduceMotion ? 1 : 0, 1 - Math.exp(-dt * 5));
+      const FRONT = mix(TEAL.front, AMBER.front, warmth);
+      const BACK = mix(TEAL.back, AMBER.back, warmth);
+      const EDGE = rgb(mix(TEAL.edge, AMBER.edge, warmth));
+      const HALO = rgb(mix(TEAL.halo, AMBER.halo, warmth));
 
       let amp: number;
       if (current === "speaking") {
         const osc = 0.55 * Math.sin(t * 7.1) + 0.3 * Math.sin(t * 11.3 + 1.2) + 0.15 * Math.sin(t * 2.3 + 2.1);
-        amp = energy * (0.55 + 0.45 * osc);
+        amp = energy * (0.7 + 0.2 * osc);
       } else if (current === "listening") {
         amp = energy * (0.6 + 0.4 * Math.sin(t * 2.2));
       } else if (current === "thinking") {
@@ -227,8 +253,19 @@ export function VoiceSphere({
         const y2 = n.y * cp - z1 * sp;
         const z2 = n.y * sp + z1 * cp;
         const scale = FOCAL / (FOCAL - z2);
-        projected[i * 4] = cx + x1 * radius * scale;
-        projected[i * 4 + 1] = cyy + y2 * radius * scale;
+        // two slow waves crossing the surface make patches swell and sink together;
+        // cubed so most of the surface rests and only the crests move
+        let k = 0;
+        if (speak > 0.01) {
+          const w1 = Math.sin(2.3 * n.x + 1.7 * n.y + t * 1.1);
+          const w2 = Math.sin(1.9 * n.z - 1.4 * n.y - t * 0.8);
+          const w = w1 * w2 * (0.8 + 0.2 * Math.sin(t * freq[i] + n.phase));
+          k = speak * w * w * w;
+        }
+        spikes[i] = k;
+        const rr = radius * (1 + SPIKE * k);
+        projected[i * 4] = cx + x1 * rr * scale;
+        projected[i * 4 + 1] = cyy + y2 * rr * scale;
         projected[i * 4 + 2] = (z2 + 1) / 2;
         projected[i * 4 + 3] = scale;
         order[i] = i;
@@ -275,16 +312,24 @@ export function VoiceSphere({
         const px = projected[i * 4], py = projected[i * 4 + 1];
         const depth = projected[i * 4 + 2], scale = projected[i * 4 + 3];
         const shimmer = current === "thinking" ? 0.65 + 0.35 * Math.sin(t * 9 + nodes[i].phase) : 1;
-        const bright = (0.25 + 0.75 * depth * depth) * shimmer * (0.75 + 0.35 * amp);
+        // nodes punching outward light up
+        const punch = Math.max(0, spikes[i]);
+        const bright = (0.25 + 0.75 * depth * depth) * shimmer * (0.75 + 0.35 * amp) * (1 + 0.9 * punch);
         const r = Math.round(lerp(BACK.r, FRONT.r, depth));
         const g = Math.round(lerp(BACK.g, FRONT.g, depth));
         const b = Math.round(lerp(BACK.b, FRONT.b, depth));
-        const size = (1.1 + 2.2 * depth) * scale * markScale;
+        const size = (1.1 + 2.2 * depth) * scale * markScale * (1 + 0.6 * punch);
 
         if (depth > 0.55) {
           const gs = size * 7 * (0.8 + 0.5 * amp);
-          ctx.globalAlpha = bright * 0.55;
-          ctx.drawImage(glow, px - gs / 2, py - gs / 2, gs, gs);
+          if (warmth < 0.99) {
+            ctx.globalAlpha = bright * 0.55 * (1 - warmth);
+            ctx.drawImage(glowTeal, px - gs / 2, py - gs / 2, gs, gs);
+          }
+          if (warmth > 0.01) {
+            ctx.globalAlpha = bright * 0.55 * warmth;
+            ctx.drawImage(glowAmber, px - gs / 2, py - gs / 2, gs, gs);
+          }
         }
         ctx.globalAlpha = Math.min(1, bright);
         ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;

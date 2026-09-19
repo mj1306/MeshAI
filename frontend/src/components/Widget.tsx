@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import type { MeshState } from "../hooks/useMeshSocket";
 import { useProgressiveText } from "../hooks/useProgressiveText";
+import { VoiceSphere } from "../console/VoiceSphere";
 
 interface WidgetProps {
   state: MeshState;
@@ -45,7 +46,6 @@ function CloseIcon() {
   );
 }
 
-function Chevron({ expanded }: { expanded: boolean }) {
 function ExpandIcon() {
   return (
     <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
@@ -60,6 +60,7 @@ function ExpandIcon() {
   );
 }
 
+function Chevron({ expanded }: { expanded: boolean }) {
   return (
     <svg
       width="12"
@@ -82,11 +83,10 @@ function ExpandIcon() {
 
 export function Widget({ state, text, onToggleListen }: WidgetProps) {
   const [expanded, setExpanded] = useState(false);
-  const { partial, done } = useProgressiveText(text);
   // shown only while the console is minimized: fades in as the console lands, out as it leaves
   const [shown, setShown] = useState(false);
+  const { partial, done } = useProgressiveText(text);
 
-  useEffect(() => {
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) {
       setShown(true);
@@ -98,6 +98,7 @@ export function Widget({ state, text, onToggleListen }: WidgetProps) {
     return () => offs.forEach((f) => f());
   }, []);
 
+  useEffect(() => {
     setExpanded(false);
   }, [state]);
 
@@ -143,13 +144,7 @@ export function Widget({ state, text, onToggleListen }: WidgetProps) {
             canToggleListen ? "cursor-pointer" : "cursor-default"
           }`}
         >
-          {DOT_DELAYS_MS[state].map((delayMs, i) => (
-            <span
-              key={i}
-              className={`h-1.5 w-1.5 rounded-full ${dotColor} ${DOT_ANIMATION_CLASS[state]}`}
-              style={{ animationDelay: `${delayMs}ms` }}
-            />
-          ))}
+          <VoiceSphere detail="mini" state={state} className="h-10 w-10 -my-2 shrink-0" />
         </button>
 
         <NetworkMark />
@@ -162,6 +157,11 @@ export function Widget({ state, text, onToggleListen }: WidgetProps) {
           disabled={!hasText}
           className={`relative z-10 grid h-[22px] w-[22px] flex-none place-items-center rounded-md transition-all duration-200 ${
             hasText ? "pointer-events-auto scale-100 opacity-100 hover:bg-white/8" : "pointer-events-none scale-80 opacity-0"
+          }`}
+        >
+          <Chevron expanded={expanded} />
+        </button>
+
         <button
           type="button"
           onClick={() => void invoke("show_console").catch((e) => console.error("show_console", e))}
@@ -170,11 +170,6 @@ export function Widget({ state, text, onToggleListen }: WidgetProps) {
           className="relative z-10 grid h-[22px] w-[22px] flex-none place-items-center rounded-md opacity-70 transition-all duration-150 hover:bg-white/8 hover:opacity-100"
         >
           <ExpandIcon />
-        </button>
-
-          }`}
-        >
-          <Chevron expanded={expanded} />
         </button>
 
         <button
