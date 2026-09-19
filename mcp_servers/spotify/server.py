@@ -1,5 +1,6 @@
 import difflib
 import os
+import random
 import platform
 import subprocess
 import time
@@ -80,6 +81,10 @@ def _get_app_access_token() -> str:
     return _app_token_cache["token"]  # type: ignore[return-value]
 
 
+# album the track came from, so playback has a queue to skip through
+_album_of: dict[str, str] = {}
+
+
 def _search_track(query: str) -> tuple[str, str, str] | None:
     token = _get_app_access_token()
     response = httpx.get(
@@ -94,7 +99,11 @@ def _search_track(query: str) -> tuple[str, str, str] | None:
         return None
     track = items[0]
     artist = ", ".join(a["name"] for a in track["artists"])
+    album_uri = (track.get("album") or {}).get("uri")
+    if album_uri:
+        _album_of[track["id"]] = album_uri
     return track["id"], track["name"], artist
+
 
 
 def _get_user_access_token() -> tuple[str | None, str | None]:
@@ -259,12 +268,17 @@ def play_spotify_song(query: str) -> str:
     if device_id is None:
         return "Spotify didn't finish starting up in time. Try again."
 
+    track_uri = f"spotify:track:{track_id}"
+    album_uri = _album_of.get(track_id)
+    # a lone uri makes a one-song queue and "next" replays it. playing the track
+    # inside its album gives skip somewhere to go
+    body = {"context_uri": album_uri, "offset": {"uri": track_uri}} if album_uri else {"uris": [track_uri]}
     try:
         response = httpx.put(
             "https://api.spotify.com/v1/me/player/play",
             headers={"Authorization": f"Bearer {token}"},
             params={"device_id": device_id},
-            json={"uris": [f"spotify:track:{track_id}"]},
+            json=body,
             timeout=10,
         )
         response.raise_for_status()
@@ -274,6 +288,119 @@ def play_spotify_song(query: str) -> str:
         return "Could not reach Spotify's API to start playback."
 
     return f"Playing '{title}' by {artist} on Spotify."
+
+
+def _playlist_tracks(access_token: str, playlist_id: str) -> list[dict]:
+    tracks: list[dict] = []
+    # /items, not the older /tracks - that one is 403 for newer apps
+    url = f"https://api.spotify.com/v1/playlists/{playlist_id}/items"
+    params = {"limit": 100, "fields": "next,items(item(id,uri,name,artists(name)))"}
+    while url and len(tracks) < 500:
+        response = httpx.get(url, params=params, headers={"Authorization": f"Bearer {access_token}"}, timeout=10)
+        response.raise_for_status()
+        data = response.json()
+        for entry in data.get("items", []):
+            track = entry.get("item")
+            if track and track.get("uri") and track.get("artists") is not None:
+                tracks.append(track)
+        url, params = data.get("next"), None
+    return tracks
+
+
+def _pick_from_playlist(tracks: list[dict], query: str | None) -> dict | None:
+    """a song or artist name narrows it down, else anything in the playlist"""
+    if not tracks:
+        return None
+    if not query or not query.strip():
+        return random.choice(tracks)
+    q = query.lower().strip()
+    hits = [
+        t for t in tracks
+        if q in t["name"].lower() or any(q in a["name"].lower() for a in t["artists"])
+    ]
+    if hits:
+        return random.choice(hits)
+    names = {f"{t['name']} {' '.join(a['name'] for a in t['artists'])}".lower(): t for t in tracks}
+    close = difflib.get_close_matches(q, names.keys(), n=1, cutoff=0.5)
+    return names[close[0]] if close else None
+
+
+def _ensure_spotify_running() -> str | None:
+    if platform.system() == "Windows":
+        if not _spotify_running_windows() and not _launch_spotify_windows():
+            return "Could not find Spotify installed on this machine."
+    elif not _spotify_running() and not launch_linux("spotify"):
+        return "gtk-launch is not available on this system."
+    return None
+
+
+_PLAY_FROM_PLAYLIST_DESCRIPTION = (
+    "Play music from one of the user's own Spotify playlists, by playlist name. "
+    "Use this whenever the user says 'from my <name> playlist'. Optionally "
+    "narrow to a song or artist within that playlist; with no song_query it "
+    "picks any track. Playback continues through the playlist afterwards."
+)
+
+
+@mcp.tool(description=_PLAY_FROM_PLAYLIST_DESCRIPTION)
+def play_from_playlist(playlist_name: str, song_query: str | None = None) -> str:
+    """
+    Play a track from one of the user's playlists, continuing through the playlist.
+
+    Args:
+        - playlist_name (str): the user's playlist, matched loosely by name.
+        - song_query (str | None): a song or artist to pick within it; any track if omitted.
+
+    Returns:
+        - Success / error status message (str)
+    """
+    if _credentials_missing():
+        return NOT_CONFIGURED_MESSAGE
+
+    token, error = _get_user_access_token()
+    if error:
+        return error
+    if token is None:
+        return "Spotify login didn't complete. Please try again."
+
+    try:
+        playlist_id = _find_playlist(token, playlist_name)
+        if playlist_id is None:
+            return f"Could not find a playlist matching '{playlist_name}'."
+        tracks = _playlist_tracks(token, playlist_id)
+    except httpx.HTTPStatusError as exc:
+        return _map_spotify_error(exc.response.status_code, exc.response.text)
+    except httpx.HTTPError:
+        return "Could not read your Spotify playlists."
+
+    track = _pick_from_playlist(tracks, song_query)
+    if track is None:
+        what = f"'{song_query}'" if song_query else "any track"
+        return f"Could not find {what} in the '{playlist_name}' playlist."
+
+    launch_error = _ensure_spotify_running()
+    if launch_error:
+        return launch_error
+    device_id = _wait_for_available_device(token)
+    if device_id is None:
+        return "Spotify didn't finish starting up in time. Try again."
+
+    try:
+        response = httpx.put(
+            "https://api.spotify.com/v1/me/player/play",
+            headers={"Authorization": f"Bearer {token}"},
+            params={"device_id": device_id},
+            json={"context_uri": f"spotify:playlist:{playlist_id}", "offset": {"uri": track["uri"]}},
+            timeout=10,
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        return _map_spotify_error(exc.response.status_code, exc.response.text)
+    except httpx.HTTPError:
+        return "Could not reach Spotify's API to start playback."
+
+    artist = ", ".join(a["name"] for a in track["artists"])
+    return f"Playing '{track['name']}' by {artist} from your '{playlist_name}' playlist."
 
 
 _SKIP_SPOTIFY_SONG_DESCRIPTION = "Skip to the next song in Spotify's current queue."
