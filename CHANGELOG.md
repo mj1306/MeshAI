@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/mj1306/MeshAI/compare/v0.6.0...v0.7.0) (2026-09-19)
+
+
+### Features
+
+* **console:** collapse to widget, sphere states, spotify playlists ([#62](https://github.com/mj1306/MeshAI/issues/62)) ([9849f82](https://github.com/mj1306/MeshAI/commit/9849f825b9dcac6ee8400d05c38c6bd86babb4ab))
+
 ## [0.6.0](https://github.com/mj1306/MeshAI/compare/v0.5.0...v0.6.0) (2026-09-18)
 
 
