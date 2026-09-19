@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import type { MeshState } from "../hooks/useMeshSocket";
@@ -8,22 +10,6 @@ interface WidgetProps {
   text: string | null;
   onToggleListen: () => void;
 }
-
-const DOT_ANIMATION_CLASS: Record<MeshState, string> = {
-  idle: "dot-idle",
-  listening: "dot-listening",
-  thinking: "dot-thinking",
-  speaking: "dot-speaking",
-  error: "",
-};
-
-const DOT_DELAYS_MS: Record<MeshState, number[]> = {
-  idle: [0, 400, 800],
-  listening: [0, 120, 240],
-  thinking: [0, 150, 300],
-  speaking: [0, 200, 400],
-  error: [0, 0, 0],
-};
 
 function NetworkMark() {
   return (
@@ -60,6 +46,20 @@ function CloseIcon() {
 }
 
 function Chevron({ expanded }: { expanded: boolean }) {
+function ExpandIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+      <path
+        d="M6.5 1.5h3v3M9.5 1.5 6 5M4.5 9.5h-3v-3M1.5 9.5 5 6"
+        stroke="white"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
   return (
     <svg
       width="12"
@@ -83,35 +83,64 @@ function Chevron({ expanded }: { expanded: boolean }) {
 export function Widget({ state, text, onToggleListen }: WidgetProps) {
   const [expanded, setExpanded] = useState(false);
   const { partial, done } = useProgressiveText(text);
+  // shown only while the console is minimized: fades in as the console lands, out as it leaves
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) {
+      setShown(true);
+      return;
+    }
+    const offs: (() => void)[] = [];
+    void listen("hud:appear", () => setShown(true)).then((f) => offs.push(f));
+    void listen("hud:vanish", () => setShown(false)).then((f) => offs.push(f));
+    return () => offs.forEach((f) => f());
+  }, []);
+
     setExpanded(false);
   }, [state]);
 
   const hasText = partial.length > 0;
   const previewLabel = hasText ? partial + (done ? "" : " …") : "";
-  const dotColor = state === "listening" ? "bg-system-orange" : "bg-widget-content";
   const canToggleListen = state === "idle" || state === "listening";
 
   return (
     <div
-      className="relative flex flex-col overflow-hidden rounded-[20px] bg-widget-ink shadow-[0_1px_2px_rgba(0,0,0,0.06),0_12px_28px_-8px_rgba(0,0,0,0.22)] transition-[width,border-radius] duration-[460ms] ease-[cubic-bezier(0.34,1.15,0.4,1)]"
-      style={{ width: hasText ? 300 : 220 }}
+      className="relative flex flex-col overflow-hidden rounded-[20px] bg-widget-ink shadow-[0_1px_2px_rgba(0,0,0,0.06),0_12px_28px_-8px_rgba(0,0,0,0.22)] transition-[width,border-radius,opacity] duration-[460ms] ease-[cubic-bezier(0.34,1.15,0.4,1)]"
+      style={{
+        width: hasText ? 300 : 220,
+        opacity: shown ? 1 : 0,
+        // in: late in the console's flight so it lands on something; out: right away
+        transition: shown
+          ? "opacity 200ms ease-out 240ms, width 460ms cubic-bezier(0.34,1.15,0.4,1)"
+          : "opacity 120ms ease-in, width 460ms cubic-bezier(0.34,1.15,0.4,1)",
+      }}
     >
       <div className="relative flex h-11 flex-none items-center gap-2.5 pl-4 pr-2.5">
-        <div data-tauri-drag-region className="absolute inset-0 cursor-grab" />
+        <div
+          data-tauri-drag-region
+          className="absolute inset-0 cursor-grab"
+          title="Open Mesh"
+          onClick={() => void invoke("show_console").catch((e) => console.error("show_console", e))}
+        />
 
-        <span className="relative z-10 flex-none text-sm font-bold tracking-tight text-widget-content">
+        <button
+          type="button"
+          onClick={() => void invoke("show_console").catch((e) => console.error("show_console", e))}
+          title="Open Mesh"
+          className="relative z-10 flex-none rounded px-0.5 -mx-0.5 text-sm font-bold tracking-tight text-widget-content transition-colors duration-150 hover:bg-white/8"
+        >
           Mesh
-        </span>
+        </button>
 
         <button
           type="button"
           onClick={onToggleListen}
           disabled={!canToggleListen}
           aria-label={state === "listening" ? "Stop listening" : "Start listening"}
-          className={`relative z-10 flex h-4 flex-1 items-center gap-1 rounded pl-0.5 -ml-0.5 transition-colors duration-150 ${
-            canToggleListen ? "cursor-pointer hover:bg-white/8" : "cursor-default"
+          className={`relative z-10 flex flex-1 items-center -ml-1 ${
+            canToggleListen ? "cursor-pointer" : "cursor-default"
           }`}
         >
           {DOT_DELAYS_MS[state].map((delayMs, i) => (
@@ -133,6 +162,16 @@ export function Widget({ state, text, onToggleListen }: WidgetProps) {
           disabled={!hasText}
           className={`relative z-10 grid h-[22px] w-[22px] flex-none place-items-center rounded-md transition-all duration-200 ${
             hasText ? "pointer-events-auto scale-100 opacity-100 hover:bg-white/8" : "pointer-events-none scale-80 opacity-0"
+        <button
+          type="button"
+          onClick={() => void invoke("show_console").catch((e) => console.error("show_console", e))}
+          aria-label="Open the full window"
+          title="Open the full window"
+          className="relative z-10 grid h-[22px] w-[22px] flex-none place-items-center rounded-md opacity-70 transition-all duration-150 hover:bg-white/8 hover:opacity-100"
+        >
+          <ExpandIcon />
+        </button>
+
           }`}
         >
           <Chevron expanded={expanded} />
