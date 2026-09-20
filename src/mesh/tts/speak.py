@@ -82,6 +82,26 @@ class Speaker:
         self.on_play: Callable[[str], None] | None = None
         threading.Thread(target=self._playback_loop, daemon=True).start()
 
+    def configure(
+        self,
+        voice: str | None = None,
+        speed: float | None = None,
+        volume: float | None = None,
+    ) -> None:
+        """
+        Change the voice mid-run, from the console's settings page. Each of
+        these is read afresh inside speak(), so the next sentence picks the
+        new value up; anything already synthesized and queued still plays as
+        it was made.
+        """
+        if voice is not None:
+            self._voice = voice
+        if speed is not None:
+            self._speed = speed
+        if volume is not None:
+            self._volume = volume
+        logger.info("tts_reconfigured", voice=self._voice, speed=self._speed, volume=self._volume)
+
     def _playback_loop(self) -> None:
         while True:
             audio, sample_rate, text, epoch = self._audio_queue.get()

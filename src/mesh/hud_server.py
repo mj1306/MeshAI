@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from mesh.core import connections, skills
+from mesh.core import appsettings, connections, skills
 from mesh.llm import catalog
 from mesh.llm.switch import LLMSwitch
 from mesh.logging import get_logger
@@ -42,6 +42,7 @@ forget_histories: Callable[[], None] | None = None
 active_session_id: str | None = None
 mcp_status_provider: Callable[[], list[dict]] | None = None
 model_switch: LLMSwitch | None = None
+speaker: object | None = None
 
 
 @app.websocket("/ws")
@@ -413,6 +414,41 @@ async def api_model_select(choice: ModelChoice) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     await broadcast({"type": "model_changed", "provider": choice.provider, "model": choice.model})
     return {"provider": choice.provider, "model": choice.model}
+
+
+# ---- settings ----
+
+@app.get("/api/settings")
+async def api_settings() -> dict:
+    # First call reads the voice pack off disk, so keep it off the loop.
+    return await asyncio.to_thread(appsettings.listing)
+
+
+class SettingsUpdate(BaseModel):
+    # None for a secret means "leave the stored key alone"; the page never
+    # receives the real value, so it can't send it back unchanged.
+    changes: dict[str, object | None]
+
+
+@app.put("/api/settings")
+async def api_settings_save(update: SettingsUpdate) -> dict:
+    try:
+        result = await asyncio.to_thread(
+            appsettings.save, update.changes, speaker, model_switch
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if model_switch is not None:
+        await broadcast(
+            {
+                "type": "model_changed",
+                "provider": model_switch.provider,
+                "model": model_switch.model,
+            }
+        )
+    return result
 
 
 # ---- connections ----
