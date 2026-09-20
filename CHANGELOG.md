@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/mj1306/MeshAI/compare/v0.7.0...v0.7.1) (2026-09-20)
+
+
+### Bug Fixes
+
+* **audio:** load openwakeword 0.4 and 0.6 ([#64](https://github.com/mj1306/MeshAI/issues/64)) ([9f0d2bb](https://github.com/mj1306/MeshAI/commit/9f0d2bb6db260ca631db79ac3f32e143797f67d2))
+
 ## [0.7.0](https://github.com/mj1306/MeshAI/compare/v0.6.0...v0.7.0) (2026-09-19)
 
 
