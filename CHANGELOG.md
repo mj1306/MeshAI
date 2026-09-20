@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/mj1306/MeshAI/compare/v0.7.1...v0.7.2) (2026-09-20)
+
+
+### Bug Fixes
+
+* MacOS window issue ([926666a](https://github.com/mj1306/MeshAI/commit/926666a4af71df8f9260dbb60e148028c3eece15))
+
 ## [0.7.1](https://github.com/mj1306/MeshAI/compare/v0.7.0...v0.7.1) (2026-09-20)
 
 
