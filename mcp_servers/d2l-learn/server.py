@@ -1,506 +1,354 @@
 """
-Waterloo LEARN MCP Entry (via Chrome DevTools Protocol / CDP)
+Waterloo LEARN (D2L Brightspace) deadlines, read from the personal iCal feed.
+
+Brightspace publishes every dated item - assignment due dates, quiz windows,
+instructor-added events - as an iCal feed at a per-user URL. Reading that is
+far steadier than driving a browser: no Chrome, no remote debugging port, and
+no dependence on D2L's markup, which is web components whose content sits in
+shadow roots that page scraping can't reach anyway.
+
+The one thing the feed can't do is invent structure that isn't there. A
+deadline an instructor only ever wrote in a syllabus PDF is in no feed, and
+would be in no scrape either.
+
+Opening LEARN in a browser is the browser server's open_url, not this one.
 """
 
-import json
-import os
-import platform
-import subprocess
 import time
-from pathlib import Path
-from typing import Any
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 
 import httpx
+from icalendar import Calendar
 from mcp.server.mcpserver import MCPServer
-from websockets.sync.client import connect
 
-from mcp_servers._shared.launch import launch_darwin, launch_linux, launch_windows
+from mesh.config import settings
+from mesh.logging import configure_subprocess_logging, get_logger
+
+configure_subprocess_logging("learn")
+logger = get_logger(__name__)
 
 mcp = MCPServer("d2l-learn")
 
-CDP_PORT = 9222
-CDP_BASE_URL = f"http://127.0.0.1:{CDP_PORT}"
 LEARN_URL = "https://learn.uwaterloo.ca"
 
-APPLICATION_DIRS = [
-    Path("/usr/share/applications"),
-    Path.home() / ".local/share/applications",
-    Path("/var/lib/flatpak/exports/share/applications"),
-    Path.home() / ".local/share/flatpak/exports/share/applications",
-]
+_SETUP_HINT = (
+    "LEARN's calendar feed isn't set up yet. In LEARN, open Calendar, then "
+    "Settings, tick Enable Calendar Feeds, click Subscribe, and copy the URL. "
+    "Paste it into the .env file as LEARN_CALENDAR_FEED_URL and restart Mesh."
+)
 
-CHROME_DESKTOP_ID_CANDIDATES = [
-    "google-chrome",
-    "com.google.Chrome",
-    "google-chrome-stable",
-    "chromium-browser",
-    "chromium",
-]
+# The feed is authenticated purely by the token in its query string, so an
+# expired or wrong one comes back as D2L's login bounce page rather than a 401.
+_STALE_TOKEN_HINT = (
+    "LEARN rejected the calendar feed link - the token has probably been reset. "
+    "Get a fresh URL from Calendar, Settings, Subscribe in LEARN and update "
+    "LEARN_CALENDAR_FEED_URL in .env."
+)
 
-DARWIN_APPLICATION_DIRS = [
-    Path("/Applications"),
-    Path.home() / "Applications",
-    Path("/System/Applications"),
-]
-
-CHROME_DARWIN_CANDIDATES = [
-    "Google Chrome.app",
-    "Chromium.app",
-    "Google Chrome Canary.app",
-]
+_CACHE_SECONDS = 300
+_cache: tuple[float, list["Deadline"]] | None = None
 
 
-def _find_chrome_desktop_id() -> str | None:
-    for app_dir in APPLICATION_DIRS:
-        if not app_dir.is_dir():
-            continue
-        for candidate in CHROME_DESKTOP_ID_CANDIDATES:
-            if (app_dir / f"{candidate}.desktop").exists():
-                return candidate
+class FeedError(RuntimeError):
+    """Carries a message already written to be spoken to the user."""
+
+
+# D2L tags a summary with what the date means ("Assignment 3 - Due"). Saying
+# that verbatim gives "Assignment 3 - Due is due tomorrow", so the marker is
+# lifted out of the title and turned into the verb instead. Longest first,
+# since "Availability Ends" also ends with "Ends".
+_STATUS_VERBS: tuple[tuple[str, str], ...] = (
+    ("availability ends", "closes"),
+    ("availability starts", "opens"),
+    ("due date", "is due"),
+    ("due", "is due"),
+    ("ends", "closes"),
+    ("end", "closes"),
+    ("starts", "opens"),
+    ("start", "opens"),
+)
+
+# Anything with no marker is a plain dated event - a lecture, an exam sitting -
+# where "is due" would be wrong.
+_DEFAULT_VERB = "is on"
+
+
+@dataclass
+class Deadline:
+    title: str
+    course: str | None
+    due: datetime | date
+    all_day: bool
+    verb: str = _DEFAULT_VERB
+
+    @property
+    def due_date(self) -> date:
+        return self.due.date() if isinstance(self.due, datetime) else self.due
+
+
+def _local_now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def _feed_url() -> str | None:
+    url = (settings.learn_calendar_feed_url or "").strip()
+    return url or None
+
+
+def _fetch_feed(url: str) -> str:
+    try:
+        response = httpx.get(url, timeout=15.0, follow_redirects=True)
+    except httpx.HTTPError as exc:
+        raise FeedError(f"Couldn't reach LEARN to read the calendar feed: {exc}") from exc
+
+    body = response.text
+    # D2L answers a bad token with a 200 HTML page that redirects to login,
+    # so the status code alone doesn't tell us whether this worked.
+    if response.status_code != 200 or "BEGIN:VCALENDAR" not in body:
+        if "d2l/login" in body or "<html" in body[:200].lower():
+            raise FeedError(_STALE_TOKEN_HINT)
+        raise FeedError(f"LEARN returned something that isn't a calendar feed (HTTP {response.status_code}).")
+    return body
+
+
+def _course_of(component) -> str | None:
+    """
+    Which course an event belongs to. D2L puts this in CATEGORIES on most
+    feeds, but not all of them, so fall back to the bracketed or dash-suffixed
+    course tag it writes into the summary.
+    """
+    categories = component.get("CATEGORIES")
+    if categories is not None:
+        try:
+            values = getattr(categories, "cats", None) or [categories]
+            name = ", ".join(str(v) for v in values).strip()
+            if name:
+                return name
+        except Exception:  # noqa: BLE001 - malformed CATEGORIES shouldn't lose the event
+            pass
+
+    summary = str(component.get("SUMMARY") or "")
+    for opener, closer in (("(", ")"), ("[", "]")):
+        if summary.endswith(closer) and opener in summary:
+            inner = summary[summary.rfind(opener) + 1 : -1].strip()
+            if inner:
+                return inner
+    if " - " in summary:
+        tail = summary.rsplit(" - ", 1)[-1].strip()
+        # a trailing "- Due" or "- Availability Ends" is a status, not a course
+        if tail and not tail.lower().startswith(("due", "avail", "end", "start")):
+            return tail
     return None
 
 
-def _find_chrome_path_windows() -> str | None:
-    import winreg
-
-    try:
-        with winreg.OpenKey(
-            winreg.HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
-        ) as key:
-            path, _ = winreg.QueryValueEx(key, "")
-            return path
-    except OSError:
-        return None
+def _strip_course_suffix(summary: str, course: str | None) -> str:
+    if not course:
+        return summary
+    for form in (f" ({course})", f" [{course}]", f" - {course}"):
+        if summary.endswith(form):
+            return summary[: -len(form)].strip()
+    return summary
 
 
-def _find_chrome_path_darwin() -> Path | None:
-    for app_dir in DARWIN_APPLICATION_DIRS:
-        if not app_dir.is_dir():
+def _split_status(summary: str) -> tuple[str, str]:
+    """-> (title without the status marker, verb to use when saying it)"""
+    if " - " in summary:
+        head, _, tail = summary.rpartition(" - ")
+        key = tail.strip().lower()
+        for marker, verb in _STATUS_VERBS:
+            if key == marker:
+                return head.strip(), verb
+    return summary, _DEFAULT_VERB
+
+
+def _parse(text: str) -> list[Deadline]:
+    calendar = Calendar.from_ical(text)
+    deadlines: list[Deadline] = []
+
+    for component in calendar.walk("VEVENT"):
+        raw = component.get("DTEND") or component.get("DTSTART")
+        if raw is None:
             continue
-        for candidate in CHROME_DARWIN_CANDIDATES:
-            candidate_path = app_dir / candidate
-            if candidate_path.exists():
-                return candidate_path
-    return None
+        value = raw.dt
+
+        summary = str(component.get("SUMMARY") or "").strip()
+        if not summary:
+            continue
+
+        course = _course_of(component)
+        all_day = not isinstance(value, datetime)
+        if isinstance(value, datetime):
+            # astimezone() converts an aware time into local, and reads a
+            # floating one as already local - both are what we want here.
+            value = value.astimezone()
+
+        title, verb = _split_status(_strip_course_suffix(summary, course))
+        deadlines.append(
+            Deadline(title=title, course=course, due=value, all_day=all_day, verb=verb)
+        )
+
+    deadlines.sort(key=lambda d: (d.due_date, d.title))
+    return deadlines
 
 
-def _is_cdp_available() -> bool:
-    try:
-        res = httpx.get(f"{CDP_BASE_URL}/json/version", timeout=1.0)
-        return res.status_code == 200
-    except Exception:
-        return False
+def _load(force: bool = False) -> list[Deadline]:
+    """Fetch and parse, reusing a recent result so repeated questions are cheap."""
+    global _cache
+    if not force and _cache is not None and time.time() - _cache[0] < _CACHE_SECONDS:
+        return _cache[1]
+
+    url = _feed_url()
+    if url is None:
+        raise FeedError(_SETUP_HINT)
+
+    deadlines = _parse(_fetch_feed(url))
+    _cache = (time.time(), deadlines)
+    logger.info("learn_feed_loaded", events=len(deadlines))
+    return deadlines
 
 
-def _launch_chrome_with_cdp() -> str | None:
-    system = platform.system()
-    args = [f"--remote-debugging-port={CDP_PORT}"]
-
-    if system == "Windows":
-        chrome_path = _find_chrome_path_windows()
-        if chrome_path is None:
-            return "Chrome is not installed on this machine."
-        launch_windows(chrome_path, args=args)
-    elif system == "Darwin":
-        chrome_darwin_path = _find_chrome_path_darwin()
-        if chrome_darwin_path is None:
-            return "Chrome is not installed on this machine."
-        if not launch_darwin(chrome_darwin_path, args=args):
-            return "Failed to launch Chrome via 'open' on macOS."
+def _when(deadline: Deadline, today: date) -> str:
+    """Spoken-friendly timing: relative for the near term, dated beyond that."""
+    days = (deadline.due_date - today).days
+    if days == 0:
+        day = "today"
+    elif days == 1:
+        day = "tomorrow"
+    elif days < 7:
+        day = deadline.due_date.strftime("%A")
     else:
-        chrome_id = _find_chrome_desktop_id()
-        if chrome_id is None:
-            return "Chrome is not installed on this machine."
-        if not launch_linux(chrome_id, args=args):
-            return "Failed to launch Chrome via gtk-launch."
+        day = deadline.due_date.strftime("%A, %B %-d")
 
-    # Wait briefly for CDP server to initialize
-    for _ in range(10):
-        time.sleep(0.4)
-        if _is_cdp_available():
-            return None
-
-    return (
-        f"Chrome was launched, but remote debugging port {CDP_PORT} did not respond. "
-        f"If Chrome is already running without remote debugging, please restart Chrome with "
-        f"'--remote-debugging-port={CDP_PORT}'."
-    )
-
-
-def _ensure_cdp() -> str | None:
-    if not _is_cdp_available():
-        return _launch_chrome_with_cdp()
-    return None
-
-
-def _get_tabs() -> list[dict[str, Any]]:
-    try:
-        res = httpx.get(f"{CDP_BASE_URL}/json/list", timeout=2.0)
-        if res.status_code == 200:
-            return res.json()
-    except Exception:
-        pass
-    return []
-
-
-def _find_learn_tab() -> dict[str, Any] | None:
-    tabs = _get_tabs()
-    # First check for page-type tabs with learn.uwaterloo.ca
-    for tab in tabs:
-        if tab.get("type") == "page" and "learn.uwaterloo.ca" in tab.get("url", ""):
-            return tab
-    return None
-
-
-def _activate_tab(tab_id: str) -> None:
-    try:
-        httpx.get(f"{CDP_BASE_URL}/json/activate/{tab_id}", timeout=2.0)
-    except Exception:
-        pass
-
-
-def _open_new_tab(url: str) -> dict[str, Any] | None:
-    try:
-        res = httpx.put(f"{CDP_BASE_URL}/json/new?{url}", timeout=3.0)
-        if res.status_code == 200:
-            return res.json()
-    except Exception:
-        pass
-    return None
-
-
-def _cdp_eval_js(ws_url: str, js_code: str, timeout: float = 5.0) -> Any:
-    """
-    Connect to the target tab's WebSocket and evaluate a JavaScript expression.
-    """
-    with connect(ws_url) as ws:
-        msg = {
-            "id": 1,
-            "method": "Runtime.evaluate",
-            "params": {
-                "expression": js_code,
-                "returnByValue": True,
-                "awaitPromise": True,
-            },
-        }
-        ws.send(json.dumps(msg))
-        start_time = time.time()
-        while time.time() - start_time < timeout:
-            raw = ws.recv(timeout=timeout)
-            data = json.loads(raw)
-            if data.get("id") == 1:
-                result = data.get("result", {})
-                if "exceptionDetails" in result:
-                    desc = result["exceptionDetails"].get("exception", {}).get("description", "JS Error")
-                    raise RuntimeError(desc)
-                return result.get("result", {}).get("value")
-    return None
+    if deadline.all_day:
+        return day
+    clock = deadline.due.strftime("%-I:%M %p").lower().replace(":00", "")
+    return f"{day} at {clock}"
 
 
 @mcp.tool(
     description=(
-        "Open Waterloo LEARN (D2L / Waterloo's course portal) in Chrome or switch to an existing "
-        "Waterloo LEARN tab. Use whenever the user asks to open Learn, Waterloo Learn, D2L, or navigate to a course."
+        "Upcoming assignment deadlines, quiz windows and due dates from Waterloo LEARN "
+        "(D2L, Brightspace, the course portal). Use whenever the user asks what's due, "
+        "what's coming up, their deadlines, assignments, homework, quizzes, midterms, or "
+        "their schedule for school. Covers all enrolled courses unless one is named."
     )
 )
-def open_waterloo_learn(course_name: str | None = None) -> str:
+def get_learn_deadlines(days_ahead: int = 14, course: str | None = None, limit: int = 20) -> str:
     """
-    Open Waterloo LEARN in Chrome or switch to an existing Waterloo LEARN tab.
-    Optionally navigates or searches for a specific course.
+    Read upcoming deadlines from the LEARN calendar feed.
 
     Args:
-        - course_name (str | None): Optional course title or code to switch/navigate to (e.g. "CS 350", "MATH 239").
+        - days_ahead (int): how far forward to look, in days (default 14).
+        - course (str | None): only this course, matched loosely (e.g. "ECE 203").
+        - limit (int): most deadlines to return (default 20).
 
     Returns:
-        - Status message indicating whether LEARN was opened or focused.
-    """
-    err = _ensure_cdp()
-    if err:
-        return err
-
-    tab = _find_learn_tab()
-    if tab:
-        _activate_tab(tab["id"])
-        ws_url = tab.get("webSocketDebuggerUrl")
-        if course_name and ws_url:
-            # Try to find and click or navigate to course
-            js = f"""
-            (() => {{
-                const term = {json.dumps(course_name.lower())};
-                const links = Array.from(document.querySelectorAll('a[href*="/d2l/home/"]'));
-                for (const a of links) {{
-                    if (a.innerText.toLowerCase().includes(term)) {{
-                        a.click();
-                        return a.innerText.trim();
-                    }}
-                }}
-                return null;
-            }})()
-            """
-            try:
-                clicked = _cdp_eval_js(ws_url, js)
-                if clicked:
-                    return f"Found and navigated to course '{clicked}' on Waterloo LEARN."
-            except Exception:
-                pass
-        return f"Focused active Waterloo LEARN tab ({tab.get('title', 'Waterloo LEARN')})."
-
-    # Not currently open, create a new tab
-    new_tab = _open_new_tab(LEARN_URL)
-    if new_tab:
-        return "Opened Waterloo LEARN in Chrome."
-    return "Failed to open Waterloo LEARN tab."
-
-
-@mcp.tool(
-    description=(
-        "Check login status and active page/course info on Waterloo LEARN (D2L). "
-        "Use to verify if Learn is open and authenticated."
-    )
-)
-def get_learn_status() -> str:
-    """
-    Check if Waterloo LEARN is currently open in Chrome, whether the user is logged in,
-    and what page/course is currently displayed.
-
-    Returns:
-        - Status summary of Waterloo LEARN session in Chrome.
-    """
-    err = _ensure_cdp()
-    if err:
-        return err
-
-    tab = _find_learn_tab()
-    if not tab:
-        return "Waterloo LEARN is not currently open in Chrome."
-
-    ws_url = tab.get("webSocketDebuggerUrl")
-    if not ws_url:
-        return "Waterloo LEARN is open, but debugger connection is unavailable."
-
-    js = """
-    (() => {
-        const title = document.title;
-        const url = window.location.href;
-        const isLogin = url.includes('adfs') || url.includes('login') || url.includes('idp') || document.querySelector('input[type="password"]') !== null;
-        
-        let userName = null;
-        const userMenu = document.querySelector('.d2l-navigation-s-personal-menu, [class*="user-menu"], .d2l-minibar-profile');
-        if (userMenu) {
-            userName = userMenu.innerText.trim();
-        }
-
-        let currentCourse = null;
-        const courseHeader = document.querySelector('.d2l-navigation-s-title-container, .d2l-navbar-title');
-        if (courseHeader) {
-            currentCourse = courseHeader.innerText.trim();
-        }
-
-        return {
-            title: title,
-            url: url,
-            isLogin: isLogin,
-            userName: userName,
-            currentCourse: currentCourse
-        };
-    })()
+        - Spoken-friendly list of what's due and when.
     """
     try:
-        info = _cdp_eval_js(ws_url, js)
-        if not info:
-            return "Could not retrieve Waterloo LEARN page status."
-        if info.get("isLogin"):
-            return "Waterloo LEARN is open on the login/SSO screen. Waiting for authentication."
-        status = f"Waterloo LEARN is open (Page: {info.get('title')})."
-        if info.get("currentCourse"):
-            status += f" Active course: {info.get('currentCourse')}."
-        if info.get("userName"):
-            status += f" Logged in as: {info.get('userName')}."
-        return status
-    except Exception as e:
-        return f"Error reading Waterloo LEARN status: {e}"
+        deadlines = _load()
+    except FeedError as exc:
+        return str(exc)
+
+    days_ahead = max(1, min(int(days_ahead), 365))
+    today = _local_now().date()
+    horizon = today + timedelta(days=days_ahead)
+
+    window = [d for d in deadlines if today <= d.due_date <= horizon]
+
+    if course:
+        needle = course.replace(" ", "").lower()
+        window = [
+            d
+            for d in window
+            if needle in (d.course or "").replace(" ", "").lower()
+            or needle in d.title.replace(" ", "").lower()
+        ]
+        if not window:
+            return f"Nothing due for {course} in the next {days_ahead} days."
+
+    if not window:
+        return f"Nothing due on LEARN in the next {days_ahead} days."
+
+    shown = window[: max(1, int(limit))]
+    lines = []
+    for d in shown:
+        where = f" for {d.course}" if d.course else ""
+        when = _when(d, today)
+        # "is on today" - drop the preposition when the day is already relative
+        verb = "is" if d.verb == _DEFAULT_VERB and when.startswith(("today", "tomorrow")) else d.verb
+        lines.append(f"{d.title}{where} {verb} {when}.")
+
+    header = (
+        f"{len(window)} deadline{'s' if len(window) != 1 else ''} in the next {days_ahead} days"
+    )
+    if len(shown) < len(window):
+        header += f" (first {len(shown)})"
+    return f"{header}:\n" + "\n".join(lines)
 
 
 @mcp.tool(
     description=(
-        "List enrolled courses or classes visible on Waterloo LEARN (D2L). "
-        "Use when the user asks what classes or courses they are enrolled in or taking on Learn."
+        "List the courses the user is enrolled in on Waterloo LEARN (D2L, Brightspace), "
+        "as they appear on their calendar. Use when asked what courses or classes they're "
+        "taking this term."
     )
 )
 def get_learn_courses() -> str:
     """
-    Read the list of enrolled courses displayed on the Waterloo LEARN homepage or course selector.
+    The distinct courses appearing in the LEARN calendar feed.
 
     Returns:
-        - List of course names found on Waterloo LEARN.
-    """
-    err = _ensure_cdp()
-    if err:
-        return err
-
-    tab = _find_learn_tab()
-    if not tab:
-        return "Waterloo LEARN is not open in Chrome. Please open it first."
-
-    ws_url = tab.get("webSocketDebuggerUrl")
-    if not ws_url:
-        return "Cannot connect to Waterloo LEARN tab."
-
-    js = """
-    (() => {
-        const courses = [];
-        // D2L Course selector widgets, cards, and homepage tiles
-        const elements = document.querySelectorAll('d2l-enrollment-card, .d2l-course-card, a[href*="/d2l/home/"]');
-        for (const el of elements) {
-            let name = el.getAttribute('text') || el.getAttribute('title') || el.innerText;
-            if (name) {
-                name = name.trim().replace(/\\s+/g, ' ');
-                // Filter out non-course links (e.g. general nav)
-                if (name.length > 2 && !courses.includes(name) && !name.toLowerCase().includes('homepage')) {
-                    courses.push(name);
-                }
-            }
-        }
-        return courses;
-    })()
+        - List of course names, or a note if the feed doesn't label them.
     """
     try:
-        courses = _cdp_eval_js(ws_url, js)
-        if not courses:
-            return "No courses found on the current Waterloo LEARN view. Make sure you are on the homepage or course catalog."
-        course_list = "\\n- " + "\\n- ".join(courses[:12])
-        return f"Found {len(courses)} enrolled courses on Waterloo LEARN:{course_list}"
-    except Exception as e:
-        return f"Error retrieving courses: {e}"
+        deadlines = _load()
+    except FeedError as exc:
+        return str(exc)
+
+    courses = sorted({d.course for d in deadlines if d.course})
+    if not courses:
+        return (
+            "The LEARN feed didn't label any events with a course. It's reachable, "
+            "but it only carries dated items, so there may be nothing scheduled yet."
+        )
+    return f"{len(courses)} courses on LEARN: " + ", ".join(courses) + "."
 
 
-@mcp.tool(
-    description=(
-        "Read recent announcements or news from Waterloo LEARN (D2L) or the active course. "
-        "Use when the user asks for announcements, news, or updates on Learn."
-    )
-)
-def get_learn_announcements(limit: int = 5) -> str:
+def _check() -> None:
     """
-    Read recent announcements from the Waterloo LEARN homepage or active course news feed.
+    Setup check: python mcp_servers/d2l-learn/server.py --check
 
-    Args:
-        - limit (int): Maximum number of announcements to return (default 5).
-
-    Returns:
-        - Formatted list of recent announcements.
+    Prints what the feed actually contains, which is the quickest way to see
+    whether the URL works and how this particular feed labels its courses.
     """
-    err = _ensure_cdp()
-    if err:
-        return err
-
-    tab = _find_learn_tab()
-    if not tab:
-        return "Waterloo LEARN is not open in Chrome."
-
-    ws_url = tab.get("webSocketDebuggerUrl")
-    if not ws_url:
-        return "Cannot connect to Waterloo LEARN tab."
-
-    js = f"""
-    (() => {{
-        const items = [];
-        // D2L News widget items
-        const newsNodes = document.querySelectorAll('.d2l-datalist-item, .d2l-widget-content .d2l-le-disc-pos, [class*="news-item"], .d2l-collapsepane');
-        for (const node of newsNodes) {{
-            const titleEl = node.querySelector('.d2l-heading, .d2l-link, h2, h3');
-            const bodyEl = node.querySelector('.d2l-htmlblock, .d2l-placeholder, p');
-            const dateEl = node.querySelector('.d2l-text-block, [class*="date"], .d2l-label');
-            
-            const title = titleEl ? titleEl.innerText.trim() : null;
-            const body = bodyEl ? bodyEl.innerText.trim().replace(/\\s+/g, ' ') : '';
-            const date = dateEl ? dateEl.innerText.trim() : '';
-
-            if (title && !items.some(i => i.title === title)) {{
-                items.push({{
-                    title: title,
-                    date: date,
-                    snippet: body.substring(0, 160)
-                }});
-            }}
-            if (items.length >= {limit}) break;
-        }}
-        return items;
-    }})()
-    """
+    url = _feed_url()
+    print(f"Feed URL configured: {'yes' if url else 'no'}")
+    if not url:
+        print(_SETUP_HINT)
+        return
     try:
-        items = _cdp_eval_js(ws_url, js)
-        if not items:
-            return "No announcements found on the current Waterloo LEARN page."
-        
-        result_lines = ["Recent Announcements:"]
-        for idx, item in enumerate(items, 1):
-            date_str = f" ({item['date']})" if item.get("date") else ""
-            line = f"{idx}. **{item['title']}**{date_str}"
-            if item.get("snippet"):
-                line += f": {item['snippet']}"
-            result_lines.append(line)
-        return "\n".join(result_lines)
-    except Exception as e:
-        return f"Error retrieving announcements: {e}"
+        raw = _fetch_feed(url)
+    except FeedError as exc:
+        print(f"FAILED: {exc}")
+        return
 
-
-@mcp.tool(
-    description=(
-        "Read upcoming deadlines, assignments, due dates, quizzes, or calendar events from Waterloo LEARN (D2L). "
-        "Use when the user asks about deadlines, due dates, upcoming work, assignments, or schedule on Learn."
-    )
-)
-def get_learn_deadlines(limit: int = 5) -> str:
-    """
-    Read upcoming assignments, quizzes, and deadlines from the Waterloo LEARN calendar or Work To Do widget.
-
-    Args:
-        - limit (int): Maximum number of deadlines to return (default 5).
-
-    Returns:
-        - Formatted list of upcoming deadlines and events.
-    """
-    err = _ensure_cdp()
-    if err:
-        return err
-
-    tab = _find_learn_tab()
-    if not tab:
-        return "Waterloo LEARN is not open in Chrome."
-
-    ws_url = tab.get("webSocketDebuggerUrl")
-    if not ws_url:
-        return "Cannot connect to Waterloo LEARN tab."
-
-    js = f"""
-    (() => {{
-        const events = [];
-        // Work to do / calendar items
-        const nodes = document.querySelectorAll('.d2l-work-to-do-item, [class*="calendar-event"], .d2l-datalist-item');
-        for (const node of nodes) {{
-            const text = node.innerText.trim().replace(/\\s+/g, ' ');
-            if (text && text.length > 5 && !events.includes(text)) {{
-                events.push(text);
-            }}
-            if (events.length >= {limit}) break;
-        }}
-        return events;
-    }})()
-    """
-    try:
-        events = _cdp_eval_js(ws_url, js)
-        if not events:
-            return "No upcoming deadlines or calendar events found on the current view."
-        
-        lines = ["Upcoming Deadlines & Work To Do:"]
-        for idx, ev in enumerate(events, 1):
-            lines.append(f"{idx}. {ev}")
-        return "\n".join(lines)
-    except Exception as e:
-        return f"Error reading deadlines: {e}"
+    deadlines = _parse(raw)
+    print(f"Feed OK - {len(raw)} bytes, {len(deadlines)} dated events.")
+    courses = sorted({d.course for d in deadlines if d.course})
+    print(f"Courses detected: {', '.join(courses) if courses else '(none labelled)'}")
+    today = _local_now().date()
+    upcoming = [d for d in deadlines if d.due_date >= today][:15]
+    print(f"\nNext {len(upcoming)} upcoming:")
+    for d in upcoming:
+        print(f"  {d.due_date}  {d.course or '-':<24}  {d.title}")
 
 
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    import sys
+
+    if "--check" in sys.argv:
+        _check()
+    else:
+        mcp.run(transport="stdio")

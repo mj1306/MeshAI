@@ -13,6 +13,9 @@ SAMPLE_RATE = 16_000
 CHANNELS = 1
 _VAD_FRAME_SAMPLES = 480
 
+# cap for recordings with no VAD, so a stray click can't leave the mic open
+MAX_UNGATED_RECORDING_S = 30.0
+
 
 def wait_for_start(signal: threading.Event) -> None:
     signal.wait()
@@ -88,7 +91,7 @@ def record_until_signal(
             vad, vad_chunks, signal, vad_threshold, silence_duration_s, speech_timeout_s
         )
     else:
-        signal.wait()
+        signal.wait(timeout=MAX_UNGATED_RECORDING_S)
     signal.clear()
 
     stream.stop()

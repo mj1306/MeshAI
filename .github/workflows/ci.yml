@@ -1,0 +1,176 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Every job runs `uv sync` explicitly with CI-specific flags; stop
+  # `uv run` from re-syncing.
+  UV_NO_SYNC: "1"
+  # Remote (url:) MCP servers need a Google login nobody can complete
+  # here; local servers are still started and checked.
+  MCP_SKIP_REMOTE: "true"
+
+jobs:
+  backend:
+    name: backend (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Linux audio library (sounddevice needs PortAudio to import)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2
+
+      - name: Home folders the filesystem server is pointed at
+        # A bare Linux runner has none of them, and the server exits when
+        # every directory it's given is missing. macOS/Windows have them.
+        shell: bash
+        run: mkdir -p ~/Documents ~/Desktop ~/Downloads
+
+      # Runners have no GPU: skip onnxruntime-gpu and the ~3GB of CUDA
+      # wheels. kokoro-onnx already depends on the CPU onnxruntime build,
+      # so that's what remains, and everything falls back to CPU cleanly.
+      # --locked also fails the build if uv.lock is stale vs pyproject.
+      - name: Install (CPU-only)
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            uv sync --locked
+          else
+            uv sync --locked \
+              --no-install-package onnxruntime-gpu \
+              --no-install-package nvidia-cublas-cu12 \
+              --no-install-package nvidia-cudnn-cu12 \
+              --no-install-package nvidia-cuda-runtime-cu12 \
+              --no-install-package nvidia-cufft-cu12
+          fi
+
+      - name: Syntax check
+        run: uv run python -m compileall -q src mcp_servers scripts
+
+      - name: Every module imports on this OS
+        run: uv run python scripts/ci/import_all.py
+
+      - name: Every MCP server starts and answers a tool call
+        run: uv run python scripts/ci/mcp_smoke.py
+
+  frontend:
+    name: frontend (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
+
+      - name: Linux Tauri build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
+
+      - run: npm ci
+      - name: Frontend builds
+        run: npm run build
+      - name: Rust compiles
+        working-directory: frontend/src-tauri
+        run: cargo check --locked
+
+  startup:
+    # The real thing: launches `python -m mesh` and requires every startup
+    # milestone to appear in the log. Heavier (downloads the STT/TTS
+    # models, cached after the first run), so it runs on Linux only and
+    # only once the cheaper backend checks have passed on every OS.
+    name: startup smoke (python -m mesh)
+    runs-on: ubuntu-latest
+    needs: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Audio library + a loopback sound device
+        # No sound hardware on a runner. snd-aloop gives PortAudio a real
+        # (virtual) output device so the TTS playback thread can open its
+        # stream instead of dying with a traceback.
+        run: |
+          sudo apt-get update && sudo apt-get install -y libportaudio2 alsa-utils
+          sudo modprobe snd-aloop || echo "::warning::snd-aloop unavailable; audio streams will fail to open"
+
+      - name: Home folders the filesystem server is pointed at
+        run: mkdir -p ~/Documents ~/Desktop ~/Downloads
+
+      - name: Install (CPU-only)
+        run: |
+          uv sync --locked \
+            --no-install-package onnxruntime-gpu \
+            --no-install-package nvidia-cublas-cu12 \
+            --no-install-package nvidia-cudnn-cu12 \
+            --no-install-package nvidia-cuda-runtime-cu12 \
+            --no-install-package nvidia-cufft-cu12
+
+      - name: Cache models
+        uses: actions/cache@v4
+        with:
+          path: |
+            models/kokoro
+            ~/.cache/huggingface/hub
+          key: models-kokoro-v1.0-whisper-small
+
+      - name: Download models
+        # Same files setup.sh fetches; Whisper "small" is pulled from the
+        # HF hub by faster-whisper on first load and lands in the cache
+        # above. Wake word models aren't needed: the wake word is disabled.
+        run: |
+          mkdir -p models/kokoro
+          [ -f models/kokoro/kokoro-v1.0.onnx ] || curl -fsSL -o models/kokoro/kokoro-v1.0.onnx \
+            https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+          [ -f models/kokoro/voices-v1.0.bin ] || curl -fsSL -o models/kokoro/voices-v1.0.bin \
+            https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+
+      - name: python -m mesh reaches mesh_ready with no errors
+        run: uv run python scripts/ci/startup_smoke.py --timeout 240
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-logs
+          path: logs/

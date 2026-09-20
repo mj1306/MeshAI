@@ -1,0 +1,42 @@
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: rp
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # uv.lock records the project version too, so a release PR that only
+      # bumps pyproject leaves the lock stale and CI's `uv sync --locked`
+      # fails on main after the merge. Refresh it on the release branch.
+      - uses: actions/checkout@v4
+        if: steps.rp.outputs.pr
+        with:
+          ref: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.rp.outputs.pr
+
+      - name: Refresh uv.lock for the new version
+        if: steps.rp.outputs.pr
+        run: |
+          uv lock
+          if ! git diff --quiet uv.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add uv.lock
+            git commit -m "chore: refresh uv.lock for the release"
+            git push
+          fi

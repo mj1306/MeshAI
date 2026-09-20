@@ -1,6 +1,6 @@
 [project]
 name = "mesh"
-version = "0.1.0"
+version = "0.7.2"
 description = "Voice-driven laptop automation via MCP tools"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -25,6 +25,9 @@ dependencies = [
     "fastapi>=0.141.1",
     "uvicorn[standard]>=0.52.3",
     "openwakeword>=0.4.0",
+    "pypdf>=5.0",
+    "pychromecast>=14.0",
+    "icalendar>=6.0",
 ]
 
 [build-system]

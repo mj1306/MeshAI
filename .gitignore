@@ -45,6 +45,12 @@ credentials.json
 logs/
 *.log
 models/
+.mesh_sessions.db*
+.mesh_uploads/
+.mesh_artifacts/
+.mesh_skills/
+.mesh_tools.json
+.mesh_model.json
 
 # --- OS junk ---
 # Windows
@@ -64,7 +70,9 @@ $RECYCLE.BIN/
 *.swp
 *.swo
 
-# ADMIN LEVEL (This is just stuff I made that don't need to be commtited)
+# ADMIN (personal md files)
+*.local.md
 
-spec.md
-WINDOWS_IMPLEMENT.md
+.claude/
+.claude/tools/
+tools/
