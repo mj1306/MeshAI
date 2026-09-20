@@ -43,13 +43,15 @@ Voice-activated automation assistant. Push-to-talk in the terminal, speech goes 
 ```
 uv sync
 cp .env.example .env
-mkdir -p models/kokoro
+mkdir -p models/kokoro models/openwakeword
 curl -L -o models/kokoro/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
 curl -L -o models/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
-uv run python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'], target_directory='models/openwakeword')"
+# openwakeword 0.6+: download_models(...). On 0.4 (macOS/Linux + Python 3.12),
+# copy the ONNX files from the installed package into models/openwakeword/.
+uv run python -c "from pathlib import Path; import shutil, openwakeword; src=Path(openwakeword.__file__).parent/'resources'/'models'; dest=Path('models/openwakeword'); dest.mkdir(parents=True, exist_ok=True); [shutil.copy2(src/n, dest/n) for n in ['hey_jarvis_v0.1.onnx','melspectrogram.onnx','embedding_model.onnx','silero_vad.onnx'] if not (dest/n).exists()]"
 ```
 
-The wake-word/VAD download can be skipped if you set `WAKE_WORD_ENABLED=false` in `.env`.
+The wake-word/VAD step can be skipped if you set `WAKE_WORD_ENABLED=false` in `.env`.
 
 </details>
 
