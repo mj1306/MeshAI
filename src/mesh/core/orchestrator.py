@@ -20,7 +20,7 @@ from mesh.llm.base import Attachment, LLMClient, Message, StreamComplete, TextDe
 from mesh.logging import configure_logging, get_logger
 from mesh.mcp_manager.client import MCPManager
 from mesh.core import proposals, skills
-from mesh.storage import review, sessions, uploads
+from mesh.storage import models, review, sessions, uploads
 from mesh.stt.transcribe import Transcriber
 from mesh.tts.sentence_chunker import SentenceChunker
 from mesh.tts.speak import Speaker
@@ -818,6 +818,18 @@ async def main() -> None:
     await hud_server.set_startup_status("loading", detail="speech recognition")
     transcriber = Transcriber(model_size=settings.whisper_model_size)
 
+    # Must happen before Speaker: onnxruntime fails on a missing model file
+    # with an opaque protobuf error rather than anything actionable.
+    async def _download_progress(label: str, pct: int | None) -> None:
+        await hud_server.set_startup_status("downloading", detail=label, progress=pct)
+
+    try:
+        await models.ensure_models(_download_progress)
+    except Exception as exc:  # noqa: BLE001 - network, disk, anything
+        logger.error("model_download_failed", error=str(exc))
+        await hud_server.set_startup_status("error", detail=f"Couldn't download the {exc}")
+        raise
+
     await hud_server.set_startup_status("loading", detail="voice")
     speaker = Speaker(
         settings.tts_model_path,
@@ -856,9 +868,10 @@ async def main() -> None:
     wake_word = None
     if settings.wake_word_enabled:
         await hud_server.set_startup_status("loading", detail="wake word")
-        vad = VAD(model_path=str(settings.wake_word_model_dir / "silero_vad.onnx"))
+        wake_word_dir = models.resolve_wake_word_dir()
+        vad = VAD(model_path=str(wake_word_dir / "silero_vad.onnx"))
         wake_word = WakeWordDetector(
-            settings.wake_word_model_dir,
+            wake_word_dir,
             settings.wake_word_name,
             settings.wake_word_threshold,
         )

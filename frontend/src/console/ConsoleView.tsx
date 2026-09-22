@@ -10,6 +10,7 @@ import { deleteSession, getMessages, getModels, getReview, listSessions, sendTur
 import { ModelMenu } from "./ModelMenu";
 import { ConfirmButton } from "./ConfirmButton";
 import { SettingsView } from "./SettingsView";
+import { StartupGate } from "./StartupGate";
 import { SkillsView } from "./SkillsView";
 import { AttachmentChip, type PendingAttachment } from "./AttachmentChip";
 import { useConsoleSocket, type TurnEvent } from "./useConsoleSocket";
@@ -376,6 +377,7 @@ export function ConsoleView() {
     stopSpeaking,
     cancelTurn,
     setActiveSession,
+    startup,
   } = useConsoleSocket(onTurn);
 
   useEffect(() => {
@@ -650,6 +652,7 @@ export function ConsoleView() {
       data-resizing={sidebar.dragging}
       style={{ "--sidebar-w": `calc(${sidebar.widthU} * var(--u))` } as React.CSSProperties}
     >
+      <StartupGate startup={startup} onOpenSettings={() => setView("settings")} />
       <aside
         className={`console-sidebar${sidebarShown ? "" : " console-sidebar--collapsed"}`}
         data-node-id="19:73"

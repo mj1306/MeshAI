@@ -36,7 +36,32 @@ interface ModelEvent {
   model: string;
 }
 
-type ServerEvent = TurnEvent | StateEvent | SpeechEvent | ReviewEvent | ModelEvent | { type: "sessions_changed" };
+// Where the backend is in its startup sequence. It now serves this socket
+// while the models are still loading, so the console can connect first and
+// show progress instead of failing its first fetch.
+export type StartupPhase =
+  | "starting"
+  | "needs_setup"
+  | "downloading"
+  | "loading"
+  | "ready"
+  | "error";
+
+export interface StartupEvent {
+  type: "startup";
+  phase: StartupPhase;
+  detail: string | null;
+  progress: number | null;
+}
+
+type ServerEvent =
+  | TurnEvent
+  | StateEvent
+  | SpeechEvent
+  | ReviewEvent
+  | ModelEvent
+  | StartupEvent
+  | { type: "sessions_changed" };
 
 const WS_URL = API.replace(/^http/, "ws") + "/ws";
 const RECONNECT_DELAY_MS = 1500;
@@ -44,6 +69,15 @@ const RECONNECT_DELAY_MS = 1500;
 // console socket. turn events go to a callback, not state, so tokens don't re-render everything
 export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
   const [state, setState] = useState<MeshState>("idle");
+  // Assume the backend is still coming up until it says otherwise; the server
+  // replays the current phase on connect, so this resolves immediately when
+  // it is already running.
+  const [startup, setStartup] = useState<StartupEvent>({
+    type: "startup",
+    phase: "starting",
+    detail: null,
+    progress: null,
+  });
   const [stateText, setStateText] = useState<string | null>(null);
   const [stateSource, setStateSource] = useState<"voice" | "text">("voice");
   const [spokenText, setSpokenText] = useState<string | null>(null);
@@ -93,6 +127,8 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
           setReviewVersion((v) => v + 1);
         } else if (parsed.type === "model_changed") {
           setModel({ provider: parsed.provider, model: parsed.model });
+        } else if (parsed.type === "startup") {
+          setStartup(parsed);
         }
       };
       ws.onclose = () => {
@@ -129,6 +165,7 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
   const cancelTurn = () => sendCommand("cancel_turn");
 
   return {
+    startup,
     state,
     stateText,
     stateSource,

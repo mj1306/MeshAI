@@ -2488,3 +2488,89 @@
   font-size: calc(18 * var(--u));
   line-height: 1.45;
 }
+
+/* ---- startup gate ---------------------------------------------------- */
+/* Covers the console until the backend can take a turn. A packaged first
+   run sits here while ~350MB of voice models download. */
+
+.startup-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.72);
+  backdrop-filter: blur(calc(12 * var(--u)));
+  -webkit-backdrop-filter: blur(calc(12 * var(--u)));
+}
+
+.startup-gate__panel {
+  width: min(calc(720 * var(--u)), 86%);
+  padding: calc(48 * var(--u));
+  border-radius: calc(20 * var(--u));
+  background: var(--console-surface);
+  border: 1px solid var(--console-divider);
+  text-align: center;
+}
+
+.startup-gate__title {
+  margin: 0;
+  font-size: calc(40 * var(--u));
+  font-weight: 600;
+  color: var(--console-text);
+}
+
+.startup-gate__body {
+  margin: calc(16 * var(--u)) 0 0;
+  font-size: calc(26 * var(--u));
+  line-height: 1.5;
+  color: var(--console-text-dim);
+}
+
+.startup-gate__bar {
+  margin-top: calc(32 * var(--u));
+  height: calc(10 * var(--u));
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  overflow: hidden;
+}
+
+.startup-gate__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #863bff;
+  transition: width 200ms linear;
+}
+
+/* No percentage to show: sweep instead of sitting at zero. */
+.startup-gate__bar--indeterminate .startup-gate__fill {
+  width: 35%;
+  animation: startup-gate-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes startup-gate-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(340%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-gate__bar--indeterminate .startup-gate__fill {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
+  .startup-gate__fill { transition: none; }
+}
+
+.startup-gate__action {
+  margin-top: calc(32 * var(--u));
+  padding: calc(14 * var(--u)) calc(32 * var(--u));
+  font-size: calc(24 * var(--u));
+  color: var(--console-text);
+  background: #863bff;
+  border: none;
+  border-radius: calc(12 * var(--u));
+  cursor: pointer;
+}
+
+.startup-gate__action:hover { filter: brightness(1.1); }

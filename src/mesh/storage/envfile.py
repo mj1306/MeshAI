@@ -12,9 +12,13 @@ import re
 import tempfile
 from pathlib import Path
 
-from mesh.config import REPO_ROOT
+from mesh.paths import user_data_dir
 
-ENV_PATH = REPO_ROOT / ".env"
+# The same file Settings reads (see config.py), which is the repo root in a
+# checkout and the per-user data dir in a packaged app. Reader and writer have
+# to agree here: .env is the only place a packaged user can supply an API key,
+# and Settings forbids unknown keys, so a mismatch is a silent dead app.
+ENV_PATH = user_data_dir() / ".env"
 
 # A live assignment: KEY=value, optionally "export KEY=value". Anchored so a
 # commented-out template line (# TTS_MODEL_PATH=) never matches - those stay
