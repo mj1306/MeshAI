@@ -4,6 +4,7 @@ import uuid
 from pathlib import Path
 
 from mesh.config import settings
+from mesh.paths import ensure_dir
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -18,7 +19,7 @@ TEXT_EXTENSIONS = {
 
 def _dir() -> Path:
     d = settings.uploads_dir
-    d.mkdir(exist_ok=True)
+    ensure_dir(d)
     return d
 
 

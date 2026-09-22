@@ -1,10 +1,11 @@
 import asyncio
+import importlib
 import os
-import sys
 from pathlib import Path
 
 import yaml
 from mcp import ClientSession, StdioServerParameters
+from mcp.client import Client
 from mcp.client.stdio import get_default_environment, stdio_client
 from mcp.shared.exceptions import MCPError
 from mcp.client.streamable_http import streamable_http_client
@@ -12,14 +13,15 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 
 from mesh.config import settings
 from mesh.logging import LOG_DIR, get_logger
+from mesh.paths import ensure_dir, resource_dir
 from mesh.mcp_manager.remote import google_bearer_auth
 from mesh.mcp_manager.setup import requirements_for
 from mesh.storage import toolprefs
 
 logger = get_logger(__name__)
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-DEFAULT_CONFIG_PATH = REPO_ROOT / "config" / "mcp_servers.yaml"
+# Ships with the app and is only ever read, so it is a bundled resource.
+DEFAULT_CONFIG_PATH = resource_dir() / "config" / "mcp_servers.yaml"
 
 _DESKTOP_SESSION_ENV_VARS = [
     "DISPLAY",
@@ -161,25 +163,20 @@ class MCPManager:
     ) -> None:
         env = _server_environment()
         env.update({k: str(v) for k, v in (server_conf.get("env") or {}).items()})
-        if "script" in server_conf:
-            # One of Mesh's own servers: run it with this interpreter.
-            command = sys.executable
-            args = [str(REPO_ROOT / server_conf["script"])]
-        else:
-            # Any third-party stdio server (npx/uvx/docker/a binary). Args
-            # get ~ and $VAR expansion so the committed yaml can say
-            # "~/Documents" instead of a path specific to one machine.
-            command = server_conf["command"]
-            args = [
-                os.path.expandvars(os.path.expanduser(str(arg)))
-                for arg in (server_conf.get("args") or [])
-            ]
+        # Third-party stdio servers only (npx/uvx/docker/a binary); Mesh's own
+        # run in-process. Args get ~ and $VAR expansion so the committed yaml
+        # can say "~/Documents" instead of a path specific to one machine.
+        command = server_conf["command"]
+        args = [
+            os.path.expandvars(os.path.expanduser(str(arg)))
+            for arg in (server_conf.get("args") or [])
+        ]
         params = StdioServerParameters(command=command, args=args, env=env)
         # The SDK sends a server's stderr to ours by default, where it's
         # lost among everything else. A file per server means a server
         # that dies before the handshake leaves its reason somewhere.
         stderr_path = LOG_DIR / f"mcp_{server_name}.stderr.log"
-        LOG_DIR.mkdir(exist_ok=True)
+        ensure_dir(LOG_DIR)
         with stderr_path.open("a", encoding="utf-8", errors="replace") as errlog:
             async with stdio_client(params, errlog=errlog) as (read, write):
                 async with ClientSession(read, write) as session:
@@ -187,6 +184,42 @@ class MCPManager:
                     await self._register_tools(server_name, server_conf, session)
                     ready.set()
                     await self._shutdown.wait()
+
+    async def _run_inprocess(
+        self, server_name: str, server_conf: dict, ready: asyncio.Event
+    ) -> None:
+        """Run one of Mesh's own servers inside this process.
+
+        The SDK's Client() speaks to a server object directly - no pipes, no
+        JSON-RPC framing - and hands back a real ClientSession, so everything
+        downstream (_register_tools, call_tool, tool_schemas) is unchanged.
+
+        This replaces spawning `sys.executable <script>`, which cannot work in
+        a frozen build: sys.executable is the app itself there, so each spawn
+        would relaunch the whole of Mesh.
+        """
+        # Derived from the script path rather than the server name so the two
+        # cannot drift, and so a directory name is never assumed importable.
+        module_name = server_conf["script"].removesuffix(".py").replace("/", ".")
+        module = importlib.import_module(module_name)
+
+        try:
+            async with Client(module.mcp) as client:
+                await self._register_tools(server_name, server_conf, client.session)
+                ready.set()
+                await self._shutdown.wait()
+        finally:
+            # A subprocess exiting used to release whatever the server held
+            # open - background threads, sockets, mDNS browsers. In-process
+            # nothing does, so servers expose shutdown() to clean up.
+            shutdown = getattr(module, "shutdown", None)
+            if shutdown is not None:
+                try:
+                    shutdown()
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "mcp_server_shutdown_failed", server=server_name, error=str(exc)
+                    )
 
     async def _run_remote(
         self, server_name: str, server_conf: dict, ready: asyncio.Event
@@ -221,8 +254,10 @@ class MCPManager:
         try:
             if remote:
                 await self._run_remote(server_name, server_conf, ready)
-            else:
+            elif third_party:
                 await self._run_stdio(server_name, server_conf, ready)
+            else:
+                await self._run_inprocess(server_name, server_conf, ready)
         except BaseException as exc:
             if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
                 raise

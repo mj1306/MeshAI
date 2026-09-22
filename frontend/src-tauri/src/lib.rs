@@ -1,3 +1,5 @@
+mod backend;
+
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -152,6 +154,7 @@ fn hud_restore_end(window: WebviewWindow, state: State<Handoff>) -> Result<(), S
 pub fn run() {
   tauri::Builder::default()
     .manage(Handoff::default())
+    .manage(backend::Backend::default())
     .invoke_handler(tauri::generate_handler![
       hud_handoff_begin,
       hud_handoff_end,
@@ -160,13 +163,23 @@ pub fn run() {
       hud_restore_end
     ])
     .setup(|app| {
-      if cfg!(debug_assertions) {
-        app.handle().plugin(
-          tauri_plugin_log::Builder::default()
-            .level(log::LevelFilter::Info)
-            .build(),
-        )?;
-      }
+      // Registered in release too: without it, a packaged build that fails
+      // to start its backend gives no clue anywhere.
+      app.handle().plugin(
+        tauri_plugin_log::Builder::default()
+          .level(log::LevelFilter::Info)
+          .target(tauri_plugin_log::Target::new(
+            tauri_plugin_log::TargetKind::LogDir {
+              file_name: Some("mesh-app".into()),
+            },
+          ))
+          .target(tauri_plugin_log::Target::new(
+            tauri_plugin_log::TargetKind::Stdout,
+          ))
+          .build(),
+      )?;
+
+      backend::spawn(app.handle());
 
       if let Some(window) = app.get_webview_window("hud") {
         if let Ok(Some(monitor)) = window.primary_monitor() {
@@ -194,6 +207,13 @@ pub fn run() {
         }
       }
     })
-    .run(tauri::generate_context!())
-    .expect("error while running tauri application");
+    .build(tauri::generate_context!())
+    .expect("error while building tauri application")
+    // RunEvent::Exit covers every quit path - closing the console, Cmd+Q, the
+    // Dock menu - so the backend is torn down once, here, rather than in each.
+    .run(|app, event| {
+      if let tauri::RunEvent::Exit = event {
+        backend::shutdown(app);
+      }
+    });
 }

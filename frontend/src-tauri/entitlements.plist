@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements for Developer ID signing with the hardened runtime, which
+  notarization requires.
+
+  The first three exist because the app embeds a PyInstaller payload. Without
+  them a hardened-runtime build signs and notarizes fine and then dies on
+  launch, which is the usual way this pipeline fails.
+-->
+<plist version="1.0">
+<dict>
+    <!-- PyInstaller ships hundreds of dylibs that are not signed by us
+         (onnxruntime, ctranslate2, libespeak-ng, PortAudio, libsndfile).
+         The hardened runtime refuses to load them without this. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+
+    <!-- onnxruntime and CTranslate2 generate and execute code at runtime. -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+
+    <!-- sounddevice opens an input stream for the wake word and dictation. -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+
+    <!-- The backend serves the console on 127.0.0.1:8765 and the frontend
+         connects to it; pychromecast discovers Cast devices over mDNS. -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <key>com.apple.security.network.server</key>
+    <true/>
+</dict>
+</plist>

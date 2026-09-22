@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Mesh HUD",
-  "version": "0.1.0",
-  "identifier": "com.tauri.dev",
+  "productName": "Mesh",
+  "version": "0.7.2",
+  "identifier": "ai.mesh.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -51,6 +51,13 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": {
+      "../../dist/mesh-backend/": "mesh-backend/"
+    },
+    "macOS": {
+      "entitlements": "entitlements.plist",
+      "minimumSystemVersion": "11.0"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

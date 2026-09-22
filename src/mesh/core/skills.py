@@ -4,12 +4,14 @@ from pathlib import Path
 
 import yaml
 
-from mesh.config import REPO_ROOT, settings
+from mesh.config import settings
 from mesh.logging import get_logger
+from mesh.paths import ensure_dir, resource_dir
 
 logger = get_logger(__name__)
 
-BUILTIN_DIR = REPO_ROOT / "skills"
+# Ships with the app, so it is a bundled resource, not user state.
+BUILTIN_DIR = resource_dir() / "skills"
 _FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 
@@ -44,7 +46,7 @@ def _parse(path: Path, source: str) -> Skill | None:
 
 def user_dir() -> Path:
     d = settings.skills_dir
-    d.mkdir(exist_ok=True)
+    ensure_dir(d)
     return d
 
 

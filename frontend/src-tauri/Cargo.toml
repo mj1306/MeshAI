@@ -1,10 +1,10 @@
 [package]
 name = "app"
-version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+version = "0.7.2"
+description = "Voice-driven laptop automation"
+authors = ["Mesh"]
 license = ""
-repository = ""
+repository = "https://github.com/mj1306/MeshAI"
 edition = "2021"
 rust-version = "1.77.2"
 

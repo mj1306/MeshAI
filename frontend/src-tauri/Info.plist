@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Merged into the generated Info.plist by the Tauri bundler.
+
+  These are not optional. macOS terminates a process that touches the
+  microphone or the local network without a usage string, and the crash gives
+  no useful reason - so a build missing them looks like the backend dying for
+  no reason.
+-->
+<plist version="1.0">
+<dict>
+    <!-- sounddevice opens an input stream for wake word and dictation. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Mesh listens for the wake word and records what you say so it can transcribe your requests.</string>
+
+    <!-- pychromecast discovers Cast devices over mDNS for the TV tools. -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Mesh finds Chromecast and Google TV devices on your network so it can play and control media on them.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_googlecast._tcp</string>
+        <string>_googlezone._tcp</string>
+    </array>
+</dict>
+</plist>

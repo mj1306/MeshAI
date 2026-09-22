@@ -4,6 +4,9 @@ __pycache__/
 *$py.class
 build/
 dist/
+# PyInstaller scratch dir. The spec and its runtime hooks live in packaging/,
+# deliberately outside build/ so this rule doesn't swallow them.
+.pyinstaller/
 *.egg-info/
 .eggs/
 *.egg

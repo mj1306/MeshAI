@@ -22,8 +22,11 @@ NO_DEVICE_MESSAGE = (
 )
 
 # Discovery takes several seconds, so the connected device is cached for
-# the life of this server process rather than rediscovered per tool call -
-# otherwise every "pause the TV" would pay the full discovery cost.
+# the life of this server rather than rediscovered per tool call - otherwise
+# every "pause the TV" would pay the full discovery cost. This server runs
+# inside the Mesh process, so "the life of this server" is the life of the
+# app: see shutdown() at the bottom, which the MCP manager calls on exit to
+# release the mDNS browser and the Chromecast socket thread.
 _cast_lock = threading.Lock()
 _cached_cast: pychromecast.Chromecast | None = None
 _cached_browser = None
@@ -319,6 +322,18 @@ def tv_status() -> str:
 
     verb = {"playing": "Playing", "paused": "Paused"}.get(state, "Loaded")
     return f"{verb} '{title}' on {name}. Volume is at {volume}."
+
+
+def shutdown() -> None:
+    """Release the cached Cast connection and the mDNS browser.
+
+    Called by the MCP manager when Mesh exits. Both pychromecast's socket
+    thread and zeroconf's browser are daemon threads, so they never block
+    shutdown - but without this they'd hold a live TCP socket and a multicast
+    listener open for the rest of the app's life.
+    """
+    with _cast_lock:
+        _teardown_locked()
 
 
 if __name__ == "__main__":

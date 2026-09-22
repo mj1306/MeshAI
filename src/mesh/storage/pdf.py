@@ -4,12 +4,14 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from mesh.config import REPO_ROOT
 from mesh.logging import get_logger
+from mesh.paths import ensure_dir, resource_dir
 
 logger = get_logger(__name__)
 
-_TOOLS_DIR = REPO_ROOT / "tools" / "tectonic"
+# A bundled binary when present, hence resource_dir(); tectonic_path()
+# still falls back to whatever is on PATH.
+_TOOLS_DIR = resource_dir() / "tools" / "tectonic"
 
 _PDFTEX_ONLY = re.compile(r"^\s*(\\input\{glyphtounicode\}|\\pdfgentounicode\s*=\s*1)\s*$", re.MULTILINE)
 
@@ -47,6 +49,6 @@ def compile_tex(source: str, out_pdf: Path, timeout_s: int = 180) -> str | None:
             detail = " | ".join(line.strip() for line in tail if line.strip().startswith(("!", "l.", "error")))[:600]
             logger.warning("tex_compile_failed", detail=detail or (proc.stdout + proc.stderr)[-600:])
             return detail or "compile failed"
-        out_pdf.parent.mkdir(exist_ok=True)
+        ensure_dir(out_pdf.parent)
         shutil.copyfile(pdf, out_pdf)
     return None

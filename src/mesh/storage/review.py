@@ -7,6 +7,7 @@ from pathlib import Path
 
 from mesh.config import settings
 from mesh.storage import pdf
+from mesh.paths import ensure_dir
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS proposals (
@@ -180,7 +181,7 @@ def add_artifact(
 
 def _write_file(aid: str, filename: str, content: str) -> Path:
     d = settings.artifacts_dir
-    d.mkdir(exist_ok=True)
+    ensure_dir(d)
     p = d / f"{aid}__{filename}"
     p.write_text(content, encoding="utf-8")
     return p

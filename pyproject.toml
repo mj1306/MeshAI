@@ -38,3 +38,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mesh", "mcp_servers"]
+
+[dependency-groups]
+build = [
+    "pyinstaller>=6.22.3",
+]
