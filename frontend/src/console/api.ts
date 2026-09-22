@@ -284,6 +284,57 @@ export async function wipeAllData(): Promise<void> {
   await json(await fetch(`${API}/api/data/wipe`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ confirm: "DELETE" }) }), "wipe");
 }
 
+export type SettingKind = "select" | "number" | "toggle" | "secret" | "text";
+
+// a secret never carries its value - only whether one is stored, and its tail
+export interface SecretValue {
+  set: boolean;
+  hint: string;
+}
+
+export interface SettingField {
+  key: string;
+  label: string;
+  kind: SettingKind;
+  help: string;
+  // false means the change only takes hold on the next launch
+  live: boolean;
+  value: string | number | boolean | SecretValue | null;
+  options?: { value: string; label: string; group?: string }[];
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
+export interface SettingGroup {
+  title: string;
+  summary: string;
+  fields: SettingField[];
+}
+
+export interface SettingsDoc {
+  path: string;
+  groups: SettingGroup[];
+}
+
+export async function getSettings(): Promise<SettingsDoc> {
+  return json(await fetch(`${API}/api/settings`), "settings");
+}
+
+// omit a secret's key to leave the stored one alone
+export async function saveSettings(
+  changes: Record<string, string | number | boolean>,
+): Promise<{ applied: string[]; restart_required: string[] }> {
+  return json(
+    await fetch(`${API}/api/settings`, {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ changes }),
+    }),
+    "save settings",
+  );
+}
+
 export interface SkillMeta {
   name: string;
   description: string;
