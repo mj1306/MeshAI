@@ -12,7 +12,7 @@ from openwakeword.vad import VAD
 from mesh.audio.chimes import play_listening_chime, play_thinking_chime
 from mesh.audio.recorder import record_until_signal, wait_for_start
 from mesh.audio.wake_word import WakeWordDetector
-from mesh.config import settings
+from mesh.config import reload_settings, settings
 from mesh import hud_server
 from mesh.hud_server import broadcast, broadcast_state, listen_signal, run_hud_server
 from mesh.llm import create_llm_client
@@ -763,10 +763,62 @@ async def run_one_turn(
         structlog.contextvars.unbind_contextvars("session_id")
 
 
+def _missing_credential() -> str | None:
+    """The API key the selected provider needs, if it isn't configured.
+
+    Checked before building the client because the provider SDKs raise on
+    construction with no key - which, in a packaged app, is a backend that
+    exits before it can tell anyone why.
+    """
+    provider = (settings.llm_provider or "").lower()
+    if provider == "claude":
+        return None if settings.anthropic_api_key else "ANTHROPIC_API_KEY"
+    return None if settings.gemini_api_key else "GEMINI_API_KEY"
+
+
+async def _await_credentials() -> None:
+    """Hold at needs_setup until a key appears, re-reading .env as we go.
+
+    Lets the setup screen write a key and have the backend carry on, instead
+    of the user having to quit and relaunch.
+    """
+    missing = _missing_credential()
+    if not missing:
+        return
+
+    logger.warning("startup_needs_setup", missing=missing)
+    await hud_server.set_startup_status("needs_setup", detail=missing)
+    while _missing_credential():
+        await asyncio.sleep(2)
+        reload_settings()
+    logger.info("startup_credentials_found")
+
+
 async def main() -> None:
     configure_logging()
+
+    # The HUD server comes up first so the console has something to talk to
+    # while the models load. It used to start after them, which on a first run
+    # meant a dead window through a ~460MB speech-model download.
+    hud_task = None
+    if settings.hud_server_enabled:
+        hud_task = asyncio.create_task(
+            run_hud_server(settings.hud_server_host, settings.hud_server_port)
+        )
+        logger.info(
+            "hud_server_started",
+            host=settings.hud_server_host,
+            port=settings.hud_server_port,
+        )
+
+    await _await_credentials()
+
     llm = create_llm_client(settings)
+
+    await hud_server.set_startup_status("loading", detail="speech recognition")
     transcriber = Transcriber(model_size=settings.whisper_model_size)
+
+    await hud_server.set_startup_status("loading", detail="voice")
     speaker = Speaker(
         settings.tts_model_path,
         settings.tts_voices_path,
@@ -803,6 +855,7 @@ async def main() -> None:
     vad = None
     wake_word = None
     if settings.wake_word_enabled:
+        await hud_server.set_startup_status("loading", detail="wake word")
         vad = VAD(model_path=str(settings.wake_word_model_dir / "silero_vad.onnx"))
         wake_word = WakeWordDetector(
             settings.wake_word_model_dir,
@@ -815,20 +868,12 @@ async def main() -> None:
         ).start()
         logger.info("wake_word_enabled", wake_word=settings.wake_word_name)
 
-    hud_task = None
-    if settings.hud_server_enabled:
-        hud_task = asyncio.create_task(
-            run_hud_server(settings.hud_server_host, settings.hud_server_port)
-        )
-        logger.info(
-            "hud_server_started",
-            host=settings.hud_server_host,
-            port=settings.hud_server_port,
-        )
+    await hud_server.set_startup_status("loading", detail="tools")
 
     try:
         async with MCPManager() as mcp:
             logger.info("mesh_ready", tools=[t["name"] for t in mcp.tool_schemas])
+            await hud_server.set_startup_status("ready")
             print("Mesh is ready. Ctrl+C to quit.")
             text_runner = TextTurnRunner(llm, mcp)
             hud_server.text_turn_handler = text_runner.run

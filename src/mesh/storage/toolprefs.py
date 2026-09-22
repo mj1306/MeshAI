@@ -7,6 +7,7 @@ import json
 import threading
 
 from mesh.config import settings
+from mesh.paths import ensure_dir
 
 _lock = threading.Lock()
 _cache: tuple[float, frozenset[str]] = (-1.0, frozenset())
@@ -39,5 +40,6 @@ def set_enabled(name: str, enabled: bool) -> None:
         else:
             current.add(name)
         path = settings.tool_prefs_path
+        ensure_dir(path.parent)
         path.write_text(json.dumps({"disabled": sorted(current)}, indent=2), encoding="utf-8")
         _cache = (path.stat().st_mtime, frozenset(current))

@@ -11,6 +11,7 @@ from mesh.llm.base import LLMClient, LLMResponse, Message, StreamEvent
 from mesh.llm.claude import ClaudeClient
 from mesh.llm.gemini import GeminiClient
 from mesh.logging import get_logger
+from mesh.paths import ensure_dir
 
 logger = get_logger(__name__)
 
@@ -59,6 +60,7 @@ def _load_choice() -> tuple[str, str] | None:
 
 
 def _save_choice(provider: str, model: str) -> None:
+    ensure_dir(settings.model_prefs_path.parent)
     settings.model_prefs_path.write_text(
         json.dumps({"provider": provider, "model": model}, indent=2), encoding="utf-8"
     )

@@ -83,3 +83,16 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def reload_settings() -> Settings:
+    """Re-read .env into the existing settings object.
+
+    Modules bind `settings` at import (`from mesh.config import settings`), so
+    rebinding a new instance would leave them on the old one. Updating in place
+    keeps one object that everything already points at - which is what lets the
+    backend pick up an API key written by the setup screen without a restart.
+    """
+    fresh = Settings()
+    settings.__dict__.update(fresh.__dict__)
+    return settings

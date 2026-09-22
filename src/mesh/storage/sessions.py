@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from mesh.config import settings
+from mesh.paths import ensure_dir
 
 TITLE_MAX_CHARS = 60
 
@@ -42,6 +43,7 @@ def _now() -> str:
 
 def _connect(path: Path | None = None) -> sqlite3.Connection:
     db_path = path or settings.sessions_db_path
+    ensure_dir(db_path.parent)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")

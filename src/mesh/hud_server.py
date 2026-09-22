@@ -43,12 +43,49 @@ active_session_id: str | None = None
 mcp_status_provider: Callable[[], list[dict]] | None = None
 model_switch: LLMSwitch | None = None
 
+# Where the backend is in its startup sequence. The console can now connect
+# before the models are loaded - it used to be started last, so anything that
+# connected early just saw a dead socket - and a first run spends a long time
+# fetching the speech model. Phases:
+#   starting     - process is up, nothing loaded yet
+#   needs_setup  - no API key configured; detail names the missing one
+#   downloading  - fetching a model; detail names it, progress is 0-100 or None
+#   loading      - loading a model into memory; detail names it
+#   ready        - fully up, turns can be taken
+#   error        - startup failed; detail is the reason
+_startup: dict = {"phase": "starting", "detail": None, "progress": None}
+
+
+def startup_status() -> dict:
+    return dict(_startup)
+
+
+async def set_startup_status(
+    phase: str, detail: str | None = None, progress: int | None = None
+) -> None:
+    _startup.update(phase=phase, detail=detail, progress=progress)
+    logger.info("startup_status", phase=phase, detail=detail, progress=progress)
+    await broadcast({"type": "startup", **_startup})
+
+
+@app.get("/api/status")
+async def api_status() -> dict:
+    """Polled by the console before its socket is up, so a cold start shows
+    progress rather than a failed fetch."""
+    return startup_status()
+
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     await websocket.accept()
     _clients.add(websocket)
     logger.info("hud_client_connected", client_count=len(_clients))
+    # Replay the current phase: a client that connects mid-boot missed the
+    # broadcast for the phase it's actually in.
+    try:
+        await websocket.send_json({"type": "startup", **_startup})
+    except Exception:  # noqa: BLE001 - client vanished between accept and send
+        pass
     try:
         while True:
             raw = await websocket.receive_text()
