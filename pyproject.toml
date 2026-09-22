@@ -27,6 +27,9 @@ dependencies = [
     "openwakeword>=0.4.0",
     "pypdf>=5.0",
     "pychromecast>=14.0",
+    # Core Audio wrapper, for system volume/mute in the system_control server.
+    # macOS uses osascript and Linux isn't wired up yet, so this is Windows-only.
+    "pycaw>=20240210; sys_platform == 'win32'",
 ]
 
 [build-system]

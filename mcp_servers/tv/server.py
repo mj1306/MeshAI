@@ -255,7 +255,9 @@ _SET_TV_VOLUME_DESCRIPTION = (
     "Set the user's TV volume to a specific level from 0 to 100. Use this "
     "for both \"set the volume to 30\" and \"turn it up/down\" requests - "
     "for the latter, read the current level with tv_status first so the "
-    "new level is a real adjustment rather than a guess."
+    "new level is a real adjustment rather than a guess. This is the TV's "
+    "volume only: for the volume of the computer Mesh is running on, use "
+    "set_system_volume or adjust_system_volume instead."
 )
 
 
