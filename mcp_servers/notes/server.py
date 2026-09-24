@@ -75,8 +75,8 @@ _EDIT_NOTE_DESCRIPTION = (
 
 NOT_CONFIGURED_MESSAGE = (
     "Notes isn't configured and no Obsidian vault could be auto-detected. "
-    "Add NOTES_VAULT_PATH to .env, or open a vault in Obsidian at least "
-    "once so it can be found automatically."
+    "Set a notes folder in Mesh's Settings, under Connections, or open a "
+    "vault in Obsidian at least once so it can be found automatically."
 )
 
 

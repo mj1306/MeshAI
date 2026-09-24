@@ -1,13 +1,12 @@
 """
 What each MCP server needs from the person running Mesh before it can
-do its job - keys in .env, a sign-in, a program on the PATH. A server
+do its job - keys in Settings, a sign-in, a program on the PATH. A server
 can start cleanly and still be useless without these, so the console's
 tools page checks them here rather than waiting for a tool call to fail.
 """
 import json
 import os
 import platform
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,7 +29,7 @@ def _google_credentials() -> Requirement:
     return Requirement(
         "Google API credentials",
         _env("google_client_id", "google_client_secret"),
-        "Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.",
+        "Add a Google client ID and secret in Settings, under Connections.",
     )
 
 
@@ -69,7 +68,7 @@ def requirements_for(server: str) -> list[Requirement]:
             Requirement(
                 "Spotify app credentials",
                 _env("spotify_client_id", "spotify_client_secret"),
-                "Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to .env.",
+                "Add a Spotify client ID and secret in Settings, under Connections.",
             ),
             _signed_in("Spotify", settings.spotify_token_path),
         ]
@@ -82,15 +81,7 @@ def requirements_for(server: str) -> list[Requirement]:
             Requirement(
                 "A notes vault",
                 _obsidian_vault_known(),
-                "Set NOTES_VAULT_PATH in .env, or open a vault in Obsidian once so Mesh can find it.",
-            )
-        ]
-    if server == "filesystem":
-        return [
-            Requirement(
-                "Node.js (npx)",
-                shutil.which("npx") is not None,
-                "Install Node.js so npx can run the filesystem server.",
+                "Set a notes folder in Settings, under Connections, or open a vault in Obsidian once so Mesh can find it.",
             )
         ]
     return []

@@ -31,8 +31,8 @@ _CREATE_EVENT_DESCRIPTION = (
 )
 
 NOT_CONFIGURED_MESSAGE = (
-    "Calendar isn't configured. Add GOOGLE_CLIENT_ID and "
-    "GOOGLE_CLIENT_SECRET to .env."
+    "Calendar isn't configured. Add a Google client ID and secret in Mesh's "
+    "Settings, under Connections."
 )
 
 _ERROR_MESSAGES = {
@@ -47,8 +47,6 @@ _create_event_timestamps: list[float] = []
 _oauth = GoogleOAuthClient(
     GoogleOAuthConfig(
         service_name="calendar",
-        client_id=settings.google_client_id,
-        client_secret=settings.google_client_secret,
         redirect_uri=settings.calendar_redirect_uri,
         default_port=8890,
         token_path=settings.calendar_token_path,

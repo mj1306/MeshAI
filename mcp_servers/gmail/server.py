@@ -43,7 +43,8 @@ _DRAFT_EMAIL_DESCRIPTION = (
 )
 
 NOT_CONFIGURED_MESSAGE = (
-    "Gmail isn't configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env."
+    "Gmail isn't configured. Add a Google client ID and secret in Mesh's "
+    "Settings, under Connections."
 )
 
 _ERROR_MESSAGES = {
@@ -58,8 +59,6 @@ _draft_timestamps: list[float] = []
 _oauth = GoogleOAuthClient(
     GoogleOAuthConfig(
         service_name="gmail",
-        client_id=settings.google_client_id,
-        client_secret=settings.google_client_secret,
         redirect_uri=settings.gmail_redirect_uri,
         default_port=8889,
         token_path=settings.gmail_token_path,

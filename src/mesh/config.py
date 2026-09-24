@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mesh.paths import models_dir, user_data_dir
@@ -52,6 +53,17 @@ class Settings(BaseSettings):
     # Path to an Obsidian vault (or any folder of .md notes) - read directly
     # off disk, no API required. No sensible default: any install location.
     notes_vault_path: Path | None = None
+
+    @field_validator("notes_vault_path", mode="before")
+    @classmethod
+    def _blank_vault_is_unset(cls, value: object) -> object:
+        # The Settings page clears a field by writing NOTES_VAULT_PATH= and
+        # pydantic reads "" as Path("."), which would make the working
+        # directory the vault. Blank means "auto-detect from Obsidian".
+        if isinstance(value, str):
+            value = value.strip()
+            return Path(value).expanduser() if value else None
+        return value
     # Friendly name of the Google Cast device to control (as it appears in
     # the Google Home app, e.g. "SmartTV 4K FFM"). Leave unset to use the
     # only device found on the network, which is enough for a single-TV

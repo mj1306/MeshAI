@@ -7,7 +7,7 @@
 //! working exactly as before.
 
 use std::fs::{self, File};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
@@ -30,6 +30,37 @@ fn executable_path(app: &AppHandle) -> Option<PathBuf> {
         .join("mesh-backend")
         .join(name);
     path.is_file().then_some(path)
+}
+
+/// Where package managers put things, for a PATH that launchd doesn't provide.
+#[cfg(not(windows))]
+const EXTRA_PATH_DIRS: &[&str] = &[
+    "/opt/homebrew/bin", // Homebrew on Apple Silicon
+    "/usr/local/bin",    // Homebrew on Intel, and most installers
+    "/opt/local/bin",    // MacPorts
+];
+#[cfg(windows)]
+const EXTRA_PATH_DIRS: &[&str] = &[];
+
+/// PATH for the backend, extended with the usual package-manager locations.
+///
+/// A GUI app gets launchd's PATH, which is roughly `/usr/bin:/bin:/usr/sbin:
+/// /sbin` plus `/usr/local/bin` - notably *not* `/opt/homebrew/bin`. So on an
+/// Apple Silicon machine where Node came from Homebrew, the filesystem MCP
+/// server's `npx` is invisible and the server silently doesn't start, even
+/// though Node is installed and on PATH in every terminal the user opens.
+fn augmented_path() -> Option<String> {
+    if EXTRA_PATH_DIRS.is_empty() {
+        return None;
+    }
+    let current = std::env::var("PATH").unwrap_or_default();
+    let mut parts: Vec<&str> = current.split(':').filter(|p| !p.is_empty()).collect();
+    for dir in EXTRA_PATH_DIRS {
+        if !parts.contains(dir) && Path::new(dir).is_dir() {
+            parts.push(dir);
+        }
+    }
+    Some(parts.join(":"))
 }
 
 /// Start the backend, if this is a packaged build.
@@ -61,6 +92,9 @@ pub fn spawn(app: &AppHandle) {
     // the file to look at when a shipped build "just doesn't start".
     let mut cmd = Command::new(&exe);
     cmd.env("MESH_DATA_DIR", &data_dir);
+    if let Some(path) = augmented_path() {
+        cmd.env("PATH", path);
+    }
     match File::create(log_dir.join("backend.out.log")) {
         Ok(out) => match out.try_clone() {
             Ok(err) => {

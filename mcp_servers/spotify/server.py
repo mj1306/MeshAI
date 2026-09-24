@@ -29,8 +29,8 @@ MUTATION_RATE_LIMIT = 20
 MUTATION_RATE_WINDOW_SECONDS = 3600
 
 NOT_CONFIGURED_MESSAGE = (
-    "Spotify isn't configured. Add SPOTIFY_CLIENT_ID and "
-    "SPOTIFY_CLIENT_SECRET to .env."
+    "Spotify isn't configured. Add a Spotify client ID and secret in Mesh's "
+    "Settings, under Connections."
 )
 
 _ERROR_MESSAGES = {

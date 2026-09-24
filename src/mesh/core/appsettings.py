@@ -9,7 +9,9 @@ launch. Each field says which it is, so the page can tell the truth about
 what just happened rather than claiming everything is live.
 """
 
+from collections.abc import Callable
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal
 
 from mesh.config import settings
@@ -59,6 +61,17 @@ def _voice_options() -> list[dict[str, str]]:
     return options
 
 
+def _folder_or_blank(value: str) -> Path | None:
+    """Blank clears the setting; anything else has to be a real folder, so a
+    typo is caught on save rather than on the first voice request."""
+    if not value:
+        return None
+    path = Path(value).expanduser()
+    if not path.is_dir():
+        raise ValueError(f"There's no folder at {value}.")
+    return path
+
+
 class Field:
     def __init__(
         self,
@@ -72,6 +85,7 @@ class Field:
         minimum: float | None = None,
         maximum: float | None = None,
         step: float | None = None,
+        parse: Callable[[str], Any] | None = None,
     ) -> None:
         self.key = key  # the .env name
         self.attr = attr  # the Settings attribute it feeds
@@ -83,6 +97,10 @@ class Field:
         self.minimum = minimum
         self.maximum = maximum
         self.step = step
+        # text -> the typed Settings value, raising ValueError to reject it.
+        # save() sets the attribute directly, bypassing pydantic, so a field
+        # whose Settings type isn't str needs this to get the right type.
+        self.parse = parse
 
     @property
     def options(self) -> list[dict[str, str]]:
@@ -142,6 +160,41 @@ GROUPS: list[dict[str, Any]] = [
             Field(
                 "GEMINI_API_KEY", "gemini_api_key", "Gemini", "secret",
                 help="Needed for the Gemini models. Free tier available.", live=True,
+            ),
+        ],
+    },
+    {
+        "title": "Connections",
+        "summary": (
+            "Credentials for the accounts Mesh can act on. Save them here, then "
+            "sign in from the Connections page."
+        ),
+        "fields": [
+            Field(
+                "GOOGLE_CLIENT_ID", "google_client_id", "Google client ID", "text",
+                help="From a Google Cloud OAuth client of type Desktop app. Used by Gmail and Calendar.",
+                live=True,
+            ),
+            Field(
+                "GOOGLE_CLIENT_SECRET", "google_client_secret", "Google client secret", "secret",
+                help="From the same OAuth client.", live=True,
+            ),
+            Field(
+                "SPOTIFY_CLIENT_ID", "spotify_client_id", "Spotify client ID", "text",
+                help=(
+                    "From an app in the Spotify developer dashboard, with "
+                    f"{settings.spotify_redirect_uri} as a redirect URI."
+                ),
+                live=True,
+            ),
+            Field(
+                "SPOTIFY_CLIENT_SECRET", "spotify_client_secret", "Spotify client secret", "secret",
+                help="From the same Spotify app.", live=True,
+            ),
+            Field(
+                "NOTES_VAULT_PATH", "notes_vault_path", "Notes folder", "text",
+                help="An Obsidian vault or any folder of Markdown notes. Leave blank to use Obsidian's last vault.",
+                live=True, parse=_folder_or_blank,
             ),
         ],
     },
@@ -260,6 +313,8 @@ def _coerce(field: Field, raw: Any) -> tuple[Any, str]:
         if value not in allowed:
             raise ValueError(f"{value!r} isn't one of the {field.label.lower()} choices.")
 
+    if field.parse is not None:
+        return field.parse(value), value
     return value, value
 
 

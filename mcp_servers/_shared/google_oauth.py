@@ -12,6 +12,7 @@ from pathlib import Path
 import httpx
 
 from mcp_servers._shared.oauth_loopback import authorize, load_token, save_token
+from mesh.config import settings
 from mesh.logging import get_logger
 
 logger = get_logger(__name__)
@@ -39,9 +40,10 @@ class TokenRefreshError(Exception):
 
 @dataclass
 class GoogleOAuthConfig:
+    # No client id/secret here: they're read off settings on every use, so a
+    # key saved from the console's Settings page reaches servers that were
+    # imported (and built this config) before it existed.
     service_name: str
-    client_id: str | None
-    client_secret: str | None
     redirect_uri: str
     default_port: int
     token_path: Path
@@ -58,7 +60,7 @@ class GoogleOAuthClient:
         self._token_lock = threading.Lock()
 
     def credentials_missing(self) -> bool:
-        return not self._config.client_id or not self._config.client_secret
+        return not settings.google_client_id or not settings.google_client_secret
 
     def invalidate_cache(self) -> None:
         self._access_token_cache["expires_at"] = 0.0
@@ -69,7 +71,7 @@ class GoogleOAuthClient:
             c.service_name,
             AUTHORIZE_URL,
             {
-                "client_id": c.client_id or "",
+                "client_id": settings.google_client_id or "",
                 "scope": c.scopes,
                 "access_type": "offline",
                 "prompt": "consent",
@@ -88,8 +90,8 @@ class GoogleOAuthClient:
                     "grant_type": "authorization_code",
                     "code": code,
                     "redirect_uri": c.redirect_uri,
-                    "client_id": c.client_id,
-                    "client_secret": c.client_secret,
+                    "client_id": settings.google_client_id,
+                    "client_secret": settings.google_client_secret,
                     "code_verifier": verifier,
                 },
                 timeout=10,
@@ -111,15 +113,14 @@ class GoogleOAuthClient:
         save_token(self._config.token_path, token_data)
 
     def _refresh_user_token(self, refresh_token: str) -> dict | None:
-        c = self._config
         try:
             response = httpx.post(
                 TOKEN_URL,
                 data={
                     "grant_type": "refresh_token",
                     "refresh_token": refresh_token,
-                    "client_id": c.client_id,
-                    "client_secret": c.client_secret,
+                    "client_id": settings.google_client_id,
+                    "client_secret": settings.google_client_secret,
                 },
                 timeout=10,
             )

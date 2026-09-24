@@ -13,7 +13,7 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 
 from mesh.config import settings
 from mesh.logging import LOG_DIR, get_logger
-from mesh.paths import ensure_dir, resource_dir
+from mesh.paths import ensure_dir, is_frozen, resource_dir
 from mesh.mcp_manager.remote import google_bearer_auth
 from mesh.mcp_manager.setup import requirements_for
 from mesh.storage import toolprefs
@@ -94,10 +94,14 @@ class MCPManager:
         tools: [a, b]            # expose only these tools to the model
         confirm_tools: [a]       # append the confirm-before-mutating note
 
-    One of Mesh's own (script:) servers failing to start is fatal - that's
-    a bug. A third-party one (command: or url:) failing - login declined,
-    API not enabled, node missing, network down - is logged and skipped
-    so the rest of Mesh still comes up.
+    Mesh's own (script:) servers run in-process; third-party ones keep their
+    own process.
+
+    A third-party server failing - login declined, API not enabled, node
+    missing, network down - is logged and skipped so the rest of Mesh still
+    comes up. One of Mesh's own failing is a bug, so in a checkout it is fatal
+    and loud. In a packaged build it is downgraded to the same skip: a bug in
+    one server must not leave a shipped app unable to launch at all.
     """
 
     def __init__(self,
@@ -261,17 +265,30 @@ class MCPManager:
         except BaseException as exc:
             if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
                 raise
-            if third_party and not ready.is_set():
-                # Couldn't connect at all. Not Mesh's own code failing
-                # (login declined, API disabled, npx/node missing), so
-                # don't take the whole startup down with it.
+            # A third-party server failing is never Mesh's code (login
+            # declined, API disabled, npx/node missing), so it has always been
+            # survivable. One of Mesh's own failing is a bug - worth failing
+            # loudly on in a checkout, but in a shipped app it would mean one
+            # broken server makes the whole product unlaunchable, with no way
+            # for the user to work around it. So degrade there instead.
+            if not ready.is_set() and (third_party or is_frozen()):
                 reason = _describe_error(exc)
                 self.failed_servers[server_name] = reason
-                logger.warning("mcp_server_unavailable", server=server_name, error=reason)
+                logger.warning(
+                    "mcp_server_unavailable",
+                    server=server_name,
+                    error=reason,
+                    # In-process failures have no stderr file to point at, so
+                    # the traceback has to land in the log itself.
+                    exc_info=not third_party,
+                )
                 # Say it where the person running Mesh will actually see it.
+                where = (
+                    f" (see logs/mcp_{server_name}.stderr.log)" if third_party else ""
+                )
                 print(
-                    f"[mesh] MCP server '{server_name}' is unavailable this session: {reason} "
-                    f"(see logs/mcp_{server_name}.stderr.log)"
+                    f"[mesh] MCP server '{server_name}' is unavailable this session: "
+                    f"{reason}{where}"
                 )
                 ready.set()
                 return
@@ -338,10 +355,12 @@ class MCPManager:
             missing = [r for r in requirements if not r["satisfied"]]
             if name in self.skipped_servers:
                 status, reason = "off", "Remote servers are skipped this session (MCP_SKIP_REMOTE)."
+            elif missing:
+                # Ahead of failed: a server missing a program fails with a bare
+                # ENOENT, and the requirement's hint is the useful half.
+                status, reason = "needs_setup", None
             elif name in self.failed_servers:
                 status, reason = "unavailable", self.failed_servers[name]
-            elif missing:
-                status, reason = "needs_setup", None
             else:
                 status, reason = "ready", None
             report.append(

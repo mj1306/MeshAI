@@ -29,13 +29,17 @@ class Connection:
     name: str
     label: str
     services: list[str]
-    # client id/secret in .env
+    # client id/secret set (Settings page, or .env by hand)
     configured: bool
     signed_in: bool
     # None when signed out, or unknown (older token files)
     account: str | None
     setup_hint: str
 
+
+# .env is out of reach in a packaged app, so point at the Settings page
+GOOGLE_SETUP_HINT = "Add a Google client ID and secret in Settings, under Connections."
+SPOTIFY_SETUP_HINT = "Add a Spotify client ID and secret in Settings, under Connections."
 
 # one browser flow at a time, they'd fight over the loopback port
 _login_lock = threading.Lock()
@@ -101,8 +105,6 @@ def _google_client() -> GoogleOAuthClient:
     return GoogleOAuthClient(
         GoogleOAuthConfig(
             service_name="google",
-            client_id=settings.google_client_id,
-            client_secret=settings.google_client_secret,
             redirect_uri=settings.gmail_redirect_uri,
             default_port=8889,
             token_path=settings.gmail_token_path,
@@ -135,7 +137,7 @@ def listing() -> list[Connection]:
             configured=_google_configured(),
             signed_in=settings.gmail_token_path.is_file() or settings.calendar_token_path.is_file(),
             account=_google_account(),
-            setup_hint="Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.",
+            setup_hint=GOOGLE_SETUP_HINT,
         ),
         Connection(
             name="spotify",
@@ -144,7 +146,7 @@ def listing() -> list[Connection]:
             configured=not spotify_oauth.credentials_missing(),
             signed_in=settings.spotify_token_path.is_file(),
             account=spotify_oauth.SpotifyOAuthClient().account(),
-            setup_hint="Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to .env.",
+            setup_hint=SPOTIFY_SETUP_HINT,
         ),
     ]
 
@@ -156,7 +158,7 @@ def connect(name: str) -> tuple[str | None, str | None]:
     try:
         if name == "google":
             if not _google_configured():
-                return None, "Google isn't configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env."
+                return None, f"Google isn't configured. {GOOGLE_SETUP_HINT}"
             client = _google_client()
             token, error = client.login()
             if token is None:
@@ -174,7 +176,7 @@ def connect(name: str) -> tuple[str | None, str | None]:
             return token["verified_address"], None
         if name == "spotify":
             if spotify_oauth.credentials_missing():
-                return None, "Spotify isn't configured. Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to .env."
+                return None, f"Spotify isn't configured. {SPOTIFY_SETUP_HINT}"
             token, error = spotify_oauth.SpotifyOAuthClient().login()
             if token is None:
                 return None, error

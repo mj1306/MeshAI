@@ -1,9 +1,10 @@
 """
 CI check: every MCP server in config/mcp_servers.yaml actually starts.
 
-Uses Mesh's real MCPManager to spawn each server as a stdio subprocess,
-complete the MCP handshake, and list its tools - the same path
-`python -m mesh` takes on startup. Then round-trips one tool call
+Uses Mesh's real MCPManager to start each server (in-process for Mesh's
+own, a subprocess for any third-party stdio one), complete the MCP
+handshake, and list its tools - the same path `python -m mesh` takes on
+startup. Then round-trips one tool call
 through the transport. Needs no audio hardware, GPU, or API keys.
 
   uv run python scripts/ci/mcp_smoke.py

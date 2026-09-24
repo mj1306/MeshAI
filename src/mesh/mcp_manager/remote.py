@@ -44,8 +44,6 @@ def _google_oauth_client(service: str, scopes: list[str] | None) -> GoogleOAuthC
     if service == "calendar":
         config = GoogleOAuthConfig(
             service_name="calendar",
-            client_id=settings.google_client_id,
-            client_secret=settings.google_client_secret,
             redirect_uri=settings.calendar_redirect_uri,
             default_port=8890,
             token_path=settings.calendar_token_path,
@@ -57,8 +55,6 @@ def _google_oauth_client(service: str, scopes: list[str] | None) -> GoogleOAuthC
     elif service == "gmail":
         config = GoogleOAuthConfig(
             service_name="gmail",
-            client_id=settings.google_client_id,
-            client_secret=settings.google_client_secret,
             redirect_uri=settings.gmail_redirect_uri,
             default_port=8889,
             token_path=settings.gmail_token_path,

@@ -31,29 +31,8 @@ servers:
     script: mcp_servers/tv/server.py
   documents:
     script: mcp_servers/documents/server.py
-  # The MCP project's own reference filesystem server (Node, via npx).
-  # It only ever sees the directories listed here - everything else on
-  # the machine is invisible to it. Missing directories are skipped with
-  # a warning, which is why both the plain and OneDrive-redirected
-  # variants are listed: Windows moves Desktop/Documents into OneDrive
-  # on some accounts and not others.
+  # Read-only access to Documents, Desktop and Downloads (and their OneDrive
+  # variants on Windows, where those exist). A Python port of the five tools
+  # Mesh used from the MCP project's Node server, so no Node is needed.
   filesystem:
-    command: npx
-    args:
-      - "-y"
-      - "@modelcontextprotocol/server-filesystem"
-      - "~/Documents"
-      - "~/Desktop"
-      - "~/Downloads"
-      - "~/OneDrive/Documents"
-      - "~/OneDrive/Desktop"
-    # 14 tools upstream; only the ones that make sense spoken aloud, and
-    # read-only for now. To re-enable writing, add write_file,
-    # create_directory, move_file here and restore:
-    #   confirm_tools: [write_file, create_directory, move_file]
-    tools:
-      - list_allowed_directories
-      - list_directory
-      - search_files
-      - read_text_file
-      - get_file_info
+    script: mcp_servers/filesystem/server.py

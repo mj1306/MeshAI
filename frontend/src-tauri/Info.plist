@@ -22,5 +22,17 @@
         <string>_googlecast._tcp</string>
         <string>_googlezone._tcp</string>
     </array>
+
+    <!--
+      The filesystem, documents and notes tools read from these folders, and
+      macOS asks once per folder the first time Mesh looks inside. Without a
+      string the prompt gives no reason, which reads as suspicious.
+    -->
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>Mesh reads files in your Documents folder when you ask it to find or read something there.</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Mesh reads files on your Desktop when you ask it to find or read something there.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Mesh reads files in your Downloads folder when you ask it to find or read something there.</string>
 </dict>
 </plist>
