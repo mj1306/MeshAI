@@ -6,7 +6,8 @@ export interface TurnEvent {
   type: "turn";
   session_id: string | null;
   // "screen" = spoken lead is over, written part follows
-  event: "delta" | "done" | "tool" | "error" | "screen" | "user";
+  // "activity" = a tool reporting what it's doing, e.g. "Reading the page on github.com…"
+  event: "delta" | "done" | "tool" | "activity" | "error" | "screen" | "user";
   text: string;
   // voice replies only
   channel?: "spoken" | "screen";
@@ -17,6 +18,8 @@ interface StateEvent {
   state: MeshState;
   text: string | null;
   source?: "voice" | "text";
+  // text is a tool note, not the user's words
+  activity?: boolean;
 }
 
 interface SpeechEvent {
@@ -46,6 +49,7 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
   const [state, setState] = useState<MeshState>("idle");
   const [stateText, setStateText] = useState<string | null>(null);
   const [stateSource, setStateSource] = useState<"voice" | "text">("voice");
+  const [stateIsActivity, setStateIsActivity] = useState(false);
   const [spokenText, setSpokenText] = useState<string | null>(null);
   const [sessionsVersion, setSessionsVersion] = useState(0);
   const [reviewCounts, setReviewCounts] = useState({ emails: 0, artifacts: 0 });
@@ -81,6 +85,7 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
           setState(parsed.state);
           setStateText(parsed.text);
           setStateSource(parsed.source ?? "voice");
+          setStateIsActivity(parsed.activity ?? false);
           if (parsed.state !== "speaking") setSpokenText(null);
         } else if (parsed.type === "speech") {
           setSpokenText(parsed.text);
@@ -132,6 +137,7 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
     state,
     stateText,
     stateSource,
+    stateIsActivity,
     spokenText,
     sessionsVersion,
     reviewCounts,

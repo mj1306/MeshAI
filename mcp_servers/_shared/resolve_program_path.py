@@ -64,3 +64,16 @@ def launch_chrome(args: list[str] | None = None) -> str | None:
     if not launch_linux(chrome_id, args=args):
         return "gtk-launch is not available on this system."
     return None
+
+
+def resolve_chrome_binary() -> str | None:
+    """
+    Path to the Chrome executable itself, for starting a separate instance
+    with its own flags. None when Chrome isn't installed.
+    """
+    if system == "Windows":
+        return _windows.resolve_chrome_binary()
+    if system == "Darwin":
+        binary = _darwin.resolve_chrome_binary()
+        return str(binary) if binary is not None else None
+    return _linux.resolve_chrome_binary()

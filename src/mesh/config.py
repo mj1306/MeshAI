@@ -55,6 +55,13 @@ class Settings(BaseSettings):
     skills_dir: Path = REPO_ROOT / ".mesh_skills"
     # Tools switched off from the console's connections / MCP pages.
     tool_prefs_path: Path = REPO_ROOT / ".mesh_tools.json"
+    # Chrome profile for the browser tools. Mesh drives its own Chrome
+    # instance here, separate from the user's everyday one - Chrome won't
+    # allow DevTools control of its default profile. Sign-ins made in that
+    # window persist here between runs.
+    browser_profile_dir: Path = REPO_ROOT / ".mesh_chrome_profile"
+    # No window - for tests and CI, not everyday use (you couldn't sign in).
+    browser_headless: bool = False
     # Provider + model picked in the console; beats LLM_PROVIDER when set.
     model_prefs_path: Path = REPO_ROOT / ".mesh_model.json"
     # Skip remote (url:) MCP servers at startup. For CI, where nobody can

@@ -68,3 +68,16 @@ def resolve_chrome() -> Path | None:
             if candidate_path.exists():
                 return candidate_path
     return None
+
+
+def resolve_chrome_binary() -> Path | None:
+    """
+    The executable inside the Chrome bundle. Running it directly (rather
+    than `open -a`) is what lets Mesh start its own instance with a separate
+    profile and the DevTools port switched on.
+    """
+    app = resolve_chrome()
+    if app is None:
+        return None
+    binary = app / "Contents" / "MacOS" / app.stem
+    return binary if binary.exists() else None

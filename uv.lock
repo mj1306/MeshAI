@@ -739,6 +739,7 @@ dependencies = [
     { name = "soundfile" },
     { name = "structlog" },
     { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
     { name = "yt-dlp" },
 ]
 
@@ -766,6 +767,7 @@ requires-dist = [
     { name = "soundfile", specifier = ">=0.12.1" },
     { name = "structlog", specifier = ">=24.4" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.3" },
+    { name = "websockets", specifier = ">=13.0" },
     { name = "yt-dlp", specifier = ">=2026.7.4" },
 ]
 

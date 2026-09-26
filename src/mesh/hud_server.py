@@ -97,9 +97,15 @@ async def broadcast(event: dict) -> None:
         _clients.discard(client)
 
 
-async def broadcast_state(state: str, text: str | None = None, source: str = "voice") -> None:
-    # source: "voice" or "text", so the console knows whether to show the sphere
-    await broadcast({"type": "state", "state": state, "text": text, "source": source})
+async def broadcast_state(
+    state: str, text: str | None = None, source: str = "voice", activity: bool = False
+) -> None:
+    # source: "voice" or "text", so the console knows whether to show the sphere.
+    # activity: text is a note on what a tool is doing, not the user's words
+    event = {"type": "state", "state": state, "text": text, "source": source}
+    if activity:
+        event["activity"] = True
+    await broadcast(event)
 
 
 # ---- console: sessions, typed turns, mcp status ----

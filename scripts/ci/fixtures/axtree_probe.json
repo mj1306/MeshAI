@@ -1,0 +1,3086 @@
+[
+ {
+  "nodeId": "10",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "RootWebArea"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 144
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Probe page"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "url",
+    "value": {
+     "type": "string",
+     "value": "http://127.0.0.1:62031/axtree_probe.html"
+    }
+   }
+  ],
+  "childIds": [
+   "14"
+  ],
+  "backendDOMNodeId": 10,
+  "frameId": "05EC92665C74583394BD5EFA4158B1B6"
+ },
+ {
+  "nodeId": "14",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "uninteresting",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "10",
+  "childIds": [
+   "17"
+  ],
+  "backendDOMNodeId": 14
+ },
+ {
+  "nodeId": "17",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "uninteresting",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "14",
+  "childIds": [
+   "18",
+   "24"
+  ],
+  "backendDOMNodeId": 17
+ },
+ {
+  "nodeId": "18",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "banner"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 94
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "17",
+  "childIds": [
+   "19"
+  ],
+  "backendDOMNodeId": 18
+ },
+ {
+  "nodeId": "24",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "main"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 118
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "17",
+  "childIds": [
+   "25",
+   "26",
+   "2",
+   "48",
+   "49",
+   "85",
+   "50",
+   "51",
+   "52",
+   "54",
+   "7",
+   "62",
+   "63",
+   "66"
+  ],
+  "backendDOMNodeId": 24
+ },
+ {
+  "nodeId": "19",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "navigation"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 130
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Primary"
+  },
+  "properties": [],
+  "parentId": "18",
+  "childIds": [
+   "20",
+   "68",
+   "21",
+   "70",
+   "22",
+   "23"
+  ],
+  "backendDOMNodeId": 19
+ },
+ {
+  "nodeId": "25",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "heading"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 96
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Sign in to Probe"
+  },
+  "properties": [
+   {
+    "name": "level",
+    "value": {
+     "type": "integer",
+     "value": 1
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "72"
+  ],
+  "backendDOMNodeId": 25
+ },
+ {
+  "nodeId": "26",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "paragraph"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 133
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "24",
+  "childIds": [
+   "73"
+  ],
+  "backendDOMNodeId": 26
+ },
+ {
+  "nodeId": "2",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "form"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 87
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Login"
+  },
+  "properties": [],
+  "parentId": "24",
+  "childIds": [
+   "27",
+   "29",
+   "31",
+   "79",
+   "32",
+   "8",
+   "9"
+  ],
+  "backendDOMNodeId": 2
+ },
+ {
+  "nodeId": "48",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "heading"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 96
+  },
+  "name": {
+   "type": "computedString",
+   "value": "More"
+  },
+  "properties": [
+   {
+    "name": "level",
+    "value": {
+     "type": "integer",
+     "value": 2
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "83"
+  ],
+  "backendDOMNodeId": 48
+ },
+ {
+  "nodeId": "49",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "link"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 110
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Open second in new tab"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "url",
+    "value": {
+     "type": "string",
+     "value": "http://127.0.0.1:62031/second.html"
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "84"
+  ],
+  "backendDOMNodeId": 49
+ },
+ {
+  "nodeId": "85",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": " "
+  },
+  "properties": [],
+  "parentId": "24",
+  "childIds": [
+   "-1000000020"
+  ],
+  "backendDOMNodeId": 85
+ },
+ {
+  "nodeId": "50",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "link"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 110
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Go to second"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "url",
+    "value": {
+     "type": "string",
+     "value": "http://127.0.0.1:62031/second.html"
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "86"
+  ],
+  "backendDOMNodeId": 50
+ },
+ {
+  "nodeId": "51",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "button"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 9
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Custom widget"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "87"
+  ],
+  "backendDOMNodeId": 51
+ },
+ {
+  "nodeId": "52",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "generic"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 88
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "88",
+   "53",
+   "89"
+  ],
+  "backendDOMNodeId": 52
+ },
+ {
+  "nodeId": "54",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "group"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 34
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "24",
+  "childIds": [
+   "55",
+   "57"
+  ],
+  "backendDOMNodeId": 54
+ },
+ {
+  "nodeId": "7",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "textbox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 170
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Notes"
+  },
+  "value": {
+   "type": "string",
+   "value": "some notes"
+  },
+  "properties": [
+   {
+    "name": "invalid",
+    "value": {
+     "type": "token",
+     "value": "false"
+    }
+   },
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   },
+   {
+    "name": "settable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "multiline",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   },
+   {
+    "name": "readonly",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   },
+   {
+    "name": "required",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "61"
+  ],
+  "backendDOMNodeId": 7
+ },
+ {
+  "nodeId": "62",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "generic"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 88
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Rich editor"
+  },
+  "value": {
+   "type": "string",
+   "value": "rich"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "richtext"
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "93"
+  ],
+  "backendDOMNodeId": 62
+ },
+ {
+  "nodeId": "63",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "listbox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 112
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Sizes"
+  },
+  "properties": [
+   {
+    "name": "multiselectable",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   },
+   {
+    "name": "orientation",
+    "value": {
+     "type": "token",
+     "value": "vertical"
+    }
+   },
+   {
+    "name": "required",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   }
+  ],
+  "parentId": "24",
+  "childIds": [
+   "64",
+   "65"
+  ],
+  "backendDOMNodeId": 63
+ },
+ {
+  "nodeId": "66",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "Iframe"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 97
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "24",
+  "childIds": [],
+  "backendDOMNodeId": 66
+ },
+ {
+  "nodeId": "20",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "link"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 110
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Home"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "url",
+    "value": {
+     "type": "string",
+     "value": "http://127.0.0.1:62031/"
+    }
+   }
+  ],
+  "parentId": "19",
+  "childIds": [
+   "67"
+  ],
+  "backendDOMNodeId": 20
+ },
+ {
+  "nodeId": "68",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": " "
+  },
+  "properties": [],
+  "parentId": "19",
+  "childIds": [
+   "-1000000003"
+  ],
+  "backendDOMNodeId": 68
+ },
+ {
+  "nodeId": "21",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "link"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 110
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Docs"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "url",
+    "value": {
+     "type": "string",
+     "value": "http://127.0.0.1:62031/docs"
+    }
+   }
+  ],
+  "parentId": "19",
+  "childIds": [
+   "69"
+  ],
+  "backendDOMNodeId": 21
+ },
+ {
+  "nodeId": "70",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": " "
+  },
+  "properties": [],
+  "parentId": "19",
+  "childIds": [
+   "-1000000005"
+  ],
+  "backendDOMNodeId": 70
+ },
+ {
+  "nodeId": "22",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "link"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 110
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Docs"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "url",
+    "value": {
+     "type": "string",
+     "value": "http://127.0.0.1:62031/docs"
+    }
+   }
+  ],
+  "parentId": "19",
+  "childIds": [
+   "71"
+  ],
+  "backendDOMNodeId": 22
+ },
+ {
+  "nodeId": "23",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "button"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 9
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [
+   {
+    "name": "invalid",
+    "value": {
+     "type": "token",
+     "value": "false"
+    }
+   },
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   }
+  ],
+  "parentId": "19",
+  "childIds": [],
+  "backendDOMNodeId": 23
+ },
+ {
+  "nodeId": "72",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Sign in to Probe"
+  },
+  "properties": [],
+  "parentId": "25",
+  "childIds": [
+   "-1000000007"
+  ],
+  "backendDOMNodeId": 72
+ },
+ {
+  "nodeId": "73",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Welcome back. This paragraph is prose and should not appear in the interactive view."
+  },
+  "properties": [],
+  "parentId": "26",
+  "childIds": [
+   "-1000000008"
+  ],
+  "backendDOMNodeId": 73
+ },
+ {
+  "nodeId": "27",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "LabelText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 104
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "2",
+  "childIds": [
+   "74",
+   "3"
+  ],
+  "backendDOMNodeId": 27
+ },
+ {
+  "nodeId": "29",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "LabelText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 104
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "2",
+  "childIds": [
+   "76",
+   "4"
+  ],
+  "backendDOMNodeId": 29
+ },
+ {
+  "nodeId": "31",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "labelFor",
+    "value": {
+     "type": "idref",
+     "relatedNodes": [
+      {
+       "backendDOMNodeId": 6
+      }
+     ]
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "2",
+  "childIds": [
+   "6",
+   "78"
+  ],
+  "backendDOMNodeId": 31
+ },
+ {
+  "nodeId": "6",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "checkbox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 14
+  },
+  "name": {
+   "type": "computedString",
+   "value": " Remember me"
+  },
+  "properties": [
+   {
+    "name": "invalid",
+    "value": {
+     "type": "token",
+     "value": "false"
+    }
+   },
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "checked",
+    "value": {
+     "type": "tristate",
+     "value": "true"
+    }
+   },
+   {
+    "name": "labelledby",
+    "value": {
+     "type": "nodeList",
+     "relatedNodes": [
+      {
+       "backendDOMNodeId": 31,
+       "text": " Remember me"
+      }
+     ]
+    }
+   }
+  ],
+  "parentId": "31",
+  "childIds": [],
+  "backendDOMNodeId": 6
+ },
+ {
+  "nodeId": "78",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "presentationalRole",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "31",
+  "childIds": [],
+  "backendDOMNodeId": 78
+ },
+ {
+  "nodeId": "79",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": " "
+  },
+  "properties": [],
+  "parentId": "2",
+  "childIds": [
+   "-1000000014"
+  ],
+  "backendDOMNodeId": 79
+ },
+ {
+  "nodeId": "32",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "LabelText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 104
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "2",
+  "childIds": [
+   "80",
+   "5"
+  ],
+  "backendDOMNodeId": 32
+ },
+ {
+  "nodeId": "8",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "button"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 9
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Sign in"
+  },
+  "properties": [
+   {
+    "name": "invalid",
+    "value": {
+     "type": "token",
+     "value": "false"
+    }
+   },
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   }
+  ],
+  "parentId": "2",
+  "childIds": [
+   "81"
+  ],
+  "backendDOMNodeId": 8
+ },
+ {
+  "nodeId": "9",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "button"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 9
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Disabled thing"
+  },
+  "properties": [
+   {
+    "name": "disabled",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   },
+   {
+    "name": "invalid",
+    "value": {
+     "type": "token",
+     "value": "false"
+    }
+   }
+  ],
+  "parentId": "2",
+  "childIds": [
+   "82"
+  ],
+  "backendDOMNodeId": 9
+ },
+ {
+  "nodeId": "83",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "More"
+  },
+  "properties": [],
+  "parentId": "48",
+  "childIds": [
+   "-1000000018"
+  ],
+  "backendDOMNodeId": 83
+ },
+ {
+  "nodeId": "84",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Open second in new tab"
+  },
+  "properties": [],
+  "parentId": "49",
+  "childIds": [
+   "-1000000019"
+  ],
+  "backendDOMNodeId": 84
+ },
+ {
+  "nodeId": "-1000000020",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": " "
+  },
+  "properties": [],
+  "parentId": "85",
+  "childIds": []
+ },
+ {
+  "nodeId": "86",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Go to second"
+  },
+  "properties": [],
+  "parentId": "50",
+  "childIds": [
+   "-1000000021"
+  ],
+  "backendDOMNodeId": 86
+ },
+ {
+  "nodeId": "87",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Custom widget"
+  },
+  "properties": [],
+  "parentId": "51",
+  "childIds": [
+   "-1000000022"
+  ],
+  "backendDOMNodeId": 87
+ },
+ {
+  "nodeId": "88",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "scroll area"
+  },
+  "properties": [],
+  "parentId": "52",
+  "childIds": [
+   "-1000000023"
+  ],
+  "backendDOMNodeId": 88
+ },
+ {
+  "nodeId": "53",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "LineBreak"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 109
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\n"
+  },
+  "properties": [],
+  "parentId": "52",
+  "childIds": [
+   "-1000000024"
+  ],
+  "backendDOMNodeId": 53
+ },
+ {
+  "nodeId": "89",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "line"
+  },
+  "properties": [],
+  "parentId": "52",
+  "childIds": [
+   "-1000000025"
+  ],
+  "backendDOMNodeId": 89
+ },
+ {
+  "nodeId": "55",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "uninteresting",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "54",
+  "childIds": [
+   "59"
+  ],
+  "backendDOMNodeId": 55
+ },
+ {
+  "nodeId": "59",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "DisclosureTriangle"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 37
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Show details"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "expanded",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": false
+    }
+   }
+  ],
+  "parentId": "55",
+  "childIds": [
+   "90",
+   "91"
+  ],
+  "backendDOMNodeId": 59
+ },
+ {
+  "nodeId": "57",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "uninteresting",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "54",
+  "childIds": [],
+  "backendDOMNodeId": 57
+ },
+ {
+  "nodeId": "61",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "generic"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 88
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "7",
+  "childIds": [
+   "92"
+  ],
+  "backendDOMNodeId": 61
+ },
+ {
+  "nodeId": "93",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "rich"
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "richtext"
+    }
+   }
+  ],
+  "parentId": "62",
+  "childIds": [
+   "-1000000029"
+  ],
+  "backendDOMNodeId": 93
+ },
+ {
+  "nodeId": "64",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "option"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 113
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Small"
+  },
+  "properties": [
+   {
+    "name": "selected",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   }
+  ],
+  "parentId": "63",
+  "childIds": [
+   "94",
+   "95"
+  ],
+  "backendDOMNodeId": 64
+ },
+ {
+  "nodeId": "65",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "option"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 113
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Large"
+  },
+  "properties": [],
+  "parentId": "63",
+  "childIds": [
+   "96",
+   "97"
+  ],
+  "backendDOMNodeId": 65
+ },
+ {
+  "nodeId": "67",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Home"
+  },
+  "properties": [],
+  "parentId": "20",
+  "childIds": [
+   "-1000000002"
+  ],
+  "backendDOMNodeId": 67
+ },
+ {
+  "nodeId": "-1000000003",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": " "
+  },
+  "properties": [],
+  "parentId": "68",
+  "childIds": []
+ },
+ {
+  "nodeId": "69",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Docs"
+  },
+  "properties": [],
+  "parentId": "21",
+  "childIds": [
+   "-1000000004"
+  ],
+  "backendDOMNodeId": 69
+ },
+ {
+  "nodeId": "-1000000005",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": " "
+  },
+  "properties": [],
+  "parentId": "70",
+  "childIds": []
+ },
+ {
+  "nodeId": "71",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Docs"
+  },
+  "properties": [],
+  "parentId": "22",
+  "childIds": [
+   "-1000000006"
+  ],
+  "backendDOMNodeId": 71
+ },
+ {
+  "nodeId": "-1000000007",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Sign in to Probe"
+  },
+  "properties": [],
+  "parentId": "72",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000008",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Welcome back. This paragraph is prose and should not appear in the interactive view."
+  },
+  "properties": [],
+  "parentId": "73",
+  "childIds": []
+ },
+ {
+  "nodeId": "74",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Email "
+  },
+  "properties": [],
+  "parentId": "27",
+  "childIds": [
+   "-1000000009"
+  ],
+  "backendDOMNodeId": 74
+ },
+ {
+  "nodeId": "3",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "textbox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 170
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Email "
+  },
+  "value": {
+   "type": "string",
+   "value": "ada@example.com"
+  },
+  "properties": [
+   {
+    "name": "invalid",
+    "value": {
+     "type": "token",
+     "value": "false"
+    }
+   },
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   },
+   {
+    "name": "settable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "multiline",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   },
+   {
+    "name": "readonly",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   },
+   {
+    "name": "required",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   },
+   {
+    "name": "labelledby",
+    "value": {
+     "type": "nodeList",
+     "relatedNodes": [
+      {
+       "backendDOMNodeId": 27,
+       "text": "Email "
+      }
+     ]
+    }
+   }
+  ],
+  "parentId": "27",
+  "childIds": [
+   "28"
+  ],
+  "backendDOMNodeId": 3
+ },
+ {
+  "nodeId": "76",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Password "
+  },
+  "properties": [],
+  "parentId": "29",
+  "childIds": [
+   "-1000000011"
+  ],
+  "backendDOMNodeId": 76
+ },
+ {
+  "nodeId": "4",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "textbox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 170
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Password "
+  },
+  "value": {
+   "type": "string",
+   "value": "\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+  },
+  "properties": [
+   {
+    "name": "invalid",
+    "value": {
+     "type": "token",
+     "value": "false"
+    }
+   },
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   },
+   {
+    "name": "settable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "multiline",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   },
+   {
+    "name": "readonly",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   },
+   {
+    "name": "required",
+    "value": {
+     "type": "boolean",
+     "value": false
+    }
+   },
+   {
+    "name": "labelledby",
+    "value": {
+     "type": "nodeList",
+     "relatedNodes": [
+      {
+       "backendDOMNodeId": 29,
+       "text": "Password "
+      }
+     ]
+    }
+   }
+  ],
+  "parentId": "29",
+  "childIds": [
+   "30"
+  ],
+  "backendDOMNodeId": 4
+ },
+ {
+  "nodeId": "-1000000014",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": " "
+  },
+  "properties": [],
+  "parentId": "79",
+  "childIds": []
+ },
+ {
+  "nodeId": "80",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Country "
+  },
+  "properties": [],
+  "parentId": "32",
+  "childIds": [
+   "-1000000015"
+  ],
+  "backendDOMNodeId": 80
+ },
+ {
+  "nodeId": "5",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "combobox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 209
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Country "
+  },
+  "value": {
+   "type": "string",
+   "value": "Japan"
+  },
+  "properties": [
+   {
+    "name": "invalid",
+    "value": {
+     "type": "token",
+     "value": "false"
+    }
+   },
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "hasPopup",
+    "value": {
+     "type": "token",
+     "value": "menu"
+    }
+   },
+   {
+    "name": "expanded",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": false
+    }
+   },
+   {
+    "name": "labelledby",
+    "value": {
+     "type": "nodeList",
+     "relatedNodes": [
+      {
+       "backendDOMNodeId": 32,
+       "text": "Country "
+      }
+     ]
+    }
+   }
+  ],
+  "parentId": "32",
+  "childIds": [
+   "35"
+  ],
+  "backendDOMNodeId": 5
+ },
+ {
+  "nodeId": "81",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Sign in"
+  },
+  "properties": [],
+  "parentId": "8",
+  "childIds": [
+   "-1000000016"
+  ],
+  "backendDOMNodeId": 81
+ },
+ {
+  "nodeId": "82",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Disabled thing"
+  },
+  "properties": [],
+  "parentId": "9",
+  "childIds": [
+   "-1000000017"
+  ],
+  "backendDOMNodeId": 82
+ },
+ {
+  "nodeId": "-1000000018",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "More"
+  },
+  "properties": [],
+  "parentId": "83",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000019",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Open second in new tab"
+  },
+  "properties": [],
+  "parentId": "84",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000021",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Go to second"
+  },
+  "properties": [],
+  "parentId": "86",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000022",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Custom widget"
+  },
+  "properties": [],
+  "parentId": "87",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000023",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "scroll area"
+  },
+  "properties": [],
+  "parentId": "88",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000024",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\n"
+  },
+  "properties": [],
+  "parentId": "53",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000025",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "line"
+  },
+  "properties": [],
+  "parentId": "89",
+  "childIds": []
+ },
+ {
+  "nodeId": "90",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "presentationalRole",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "59",
+  "childIds": [
+   "-1000000026"
+  ],
+  "backendDOMNodeId": 90
+ },
+ {
+  "nodeId": "-1000000026",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "presentationalRole",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "90",
+  "childIds": []
+ },
+ {
+  "nodeId": "91",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Show details"
+  },
+  "properties": [],
+  "parentId": "59",
+  "childIds": [
+   "-1000000027"
+  ],
+  "backendDOMNodeId": 91
+ },
+ {
+  "nodeId": "92",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "some notes"
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "61",
+  "childIds": [
+   "-1000000028"
+  ],
+  "backendDOMNodeId": 92
+ },
+ {
+  "nodeId": "-1000000029",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "rich"
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "richtext"
+    }
+   }
+  ],
+  "parentId": "93",
+  "childIds": []
+ },
+ {
+  "nodeId": "94",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "presentationalRole",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "64",
+  "childIds": [
+   "-1000000030"
+  ],
+  "backendDOMNodeId": 94
+ },
+ {
+  "nodeId": "-1000000030",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\u2022 "
+  },
+  "properties": [],
+  "parentId": "94",
+  "childIds": [
+   "-1000000031"
+  ]
+ },
+ {
+  "nodeId": "-1000000031",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\u2022 "
+  },
+  "properties": [],
+  "parentId": "-1000000030",
+  "childIds": []
+ },
+ {
+  "nodeId": "95",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Small"
+  },
+  "properties": [],
+  "parentId": "64",
+  "childIds": [
+   "-1000000032"
+  ],
+  "backendDOMNodeId": 95
+ },
+ {
+  "nodeId": "96",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "presentationalRole",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "65",
+  "childIds": [
+   "-1000000033"
+  ],
+  "backendDOMNodeId": 96
+ },
+ {
+  "nodeId": "-1000000033",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\u2022 "
+  },
+  "properties": [],
+  "parentId": "96",
+  "childIds": [
+   "-1000000034"
+  ]
+ },
+ {
+  "nodeId": "-1000000034",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\u2022 "
+  },
+  "properties": [],
+  "parentId": "-1000000033",
+  "childIds": []
+ },
+ {
+  "nodeId": "97",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Large"
+  },
+  "properties": [],
+  "parentId": "65",
+  "childIds": [
+   "-1000000035"
+  ],
+  "backendDOMNodeId": 97
+ },
+ {
+  "nodeId": "-1000000002",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Home"
+  },
+  "properties": [],
+  "parentId": "67",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000004",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Docs"
+  },
+  "properties": [],
+  "parentId": "69",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000006",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Docs"
+  },
+  "properties": [],
+  "parentId": "71",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000009",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Email "
+  },
+  "properties": [],
+  "parentId": "74",
+  "childIds": []
+ },
+ {
+  "nodeId": "28",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "generic"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 88
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "3",
+  "childIds": [
+   "75"
+  ],
+  "backendDOMNodeId": 28
+ },
+ {
+  "nodeId": "-1000000011",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Password "
+  },
+  "properties": [],
+  "parentId": "76",
+  "childIds": []
+ },
+ {
+  "nodeId": "30",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "generic"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 88
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "4",
+  "childIds": [
+   "77"
+  ],
+  "backendDOMNodeId": 30
+ },
+ {
+  "nodeId": "-1000000015",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Country "
+  },
+  "properties": [],
+  "parentId": "80",
+  "childIds": []
+ },
+ {
+  "nodeId": "35",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "MenuListPopup"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 128
+  },
+  "name": {
+   "type": "computedString",
+   "value": ""
+  },
+  "properties": [],
+  "parentId": "5",
+  "childIds": [
+   "36"
+  ],
+  "backendDOMNodeId": 35
+ },
+ {
+  "nodeId": "-1000000016",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Sign in"
+  },
+  "properties": [],
+  "parentId": "81",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000017",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Disabled thing"
+  },
+  "properties": [],
+  "parentId": "82",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000027",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Show details"
+  },
+  "properties": [],
+  "parentId": "91",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000028",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "some notes"
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "92",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000031",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\u2022 "
+  },
+  "properties": [],
+  "parentId": "-1000000030",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000032",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Small"
+  },
+  "properties": [],
+  "parentId": "95",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000034",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\u2022 "
+  },
+  "properties": [],
+  "parentId": "-1000000033",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000035",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Large"
+  },
+  "properties": [],
+  "parentId": "97",
+  "childIds": []
+ },
+ {
+  "nodeId": "75",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "ada@example.com"
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "28",
+  "childIds": [
+   "-1000000010"
+  ],
+  "backendDOMNodeId": 75
+ },
+ {
+  "nodeId": "77",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "StaticText"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 158
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "30",
+  "childIds": [
+   "-1000000012"
+  ],
+  "backendDOMNodeId": 77
+ },
+ {
+  "nodeId": "36",
+  "ignored": true,
+  "ignoredReasons": [
+   {
+    "name": "uninteresting",
+    "value": {
+     "type": "boolean",
+     "value": true
+    }
+   }
+  ],
+  "role": {
+   "type": "role",
+   "value": "none"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 0
+  },
+  "parentId": "35",
+  "childIds": [
+   "39",
+   "42",
+   "45"
+  ],
+  "backendDOMNodeId": 36
+ },
+ {
+  "nodeId": "39",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "option"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 127
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Canada"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "selected",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": false
+    }
+   }
+  ],
+  "parentId": "36",
+  "childIds": [],
+  "backendDOMNodeId": 39
+ },
+ {
+  "nodeId": "42",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "option"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 127
+  },
+  "name": {
+   "type": "computedString",
+   "value": "France"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "selected",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": false
+    }
+   }
+  ],
+  "parentId": "36",
+  "childIds": [],
+  "backendDOMNodeId": 42
+ },
+ {
+  "nodeId": "45",
+  "ignored": false,
+  "role": {
+   "type": "role",
+   "value": "option"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 127
+  },
+  "name": {
+   "type": "computedString",
+   "value": "Japan"
+  },
+  "properties": [
+   {
+    "name": "focusable",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   },
+   {
+    "name": "selected",
+    "value": {
+     "type": "booleanOrUndefined",
+     "value": true
+    }
+   }
+  ],
+  "parentId": "36",
+  "childIds": [],
+  "backendDOMNodeId": 45
+ },
+ {
+  "nodeId": "-1000000010",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "ada@example.com"
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "75",
+  "childIds": []
+ },
+ {
+  "nodeId": "-1000000012",
+  "ignored": false,
+  "role": {
+   "type": "internalRole",
+   "value": "InlineTextBox"
+  },
+  "chromeRole": {
+   "type": "internalRole",
+   "value": 101
+  },
+  "name": {
+   "type": "computedString",
+   "value": "\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+  },
+  "properties": [
+   {
+    "name": "editable",
+    "value": {
+     "type": "token",
+     "value": "plaintext"
+    }
+   }
+  ],
+  "parentId": "77",
+  "childIds": []
+ }
+]

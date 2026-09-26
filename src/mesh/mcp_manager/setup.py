@@ -11,6 +11,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from mcp_servers._shared.resolve_program_path import resolve_chrome_binary
 from mesh.config import settings
 
 
@@ -83,6 +84,14 @@ def requirements_for(server: str) -> list[Requirement]:
                 "A notes vault",
                 _obsidian_vault_known(),
                 "Set NOTES_VAULT_PATH in .env, or open a vault in Obsidian once so Mesh can find it.",
+            )
+        ]
+    if server == "browser":
+        return [
+            Requirement(
+                "Google Chrome",
+                resolve_chrome_binary() is not None,
+                "Install Google Chrome so Mesh can open and read web pages.",
             )
         ]
     if server == "filesystem":

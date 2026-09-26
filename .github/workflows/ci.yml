@@ -71,6 +71,9 @@ jobs:
       - name: Every MCP server starts and answers a tool call
         run: uv run python scripts/ci/mcp_smoke.py
 
+      - name: Browser accessibility-tree rendering
+        run: uv run python scripts/ci/axtree_check.py
+
   frontend:
     name: frontend (${{ matrix.os }})
     strategy:

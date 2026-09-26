@@ -51,6 +51,7 @@ models/
 .mesh_skills/
 .mesh_tools.json
 .mesh_model.json
+.mesh_chrome_profile/
 
 # --- OS junk ---
 # Windows

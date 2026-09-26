@@ -1,6 +1,7 @@
 import asyncio
 import os
 import sys
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import yaml
@@ -324,15 +325,33 @@ class MCPManager:
             )
         return report
 
-    async def call_tool(self, name: str, arguments: dict, hidden: bool = False) -> str:
+    async def call_tool(
+        self,
+        name: str,
+        arguments: dict,
+        hidden: bool = False,
+        on_progress: Callable[[str], Awaitable[None]] | None = None,
+    ) -> str:
+        """on_progress gets each progress message the tool reports while it
+        runs (e.g. the browser's "Reading the page on github.com…")."""
         session = (self._all_sessions_by_tool if hidden else self._sessions_by_tool).get(name)
         if session is None:
             raise ValueError(f"No connected MCP server exposes tool '{name}'")
         if not hidden and name in toolprefs.disabled():
             # the model can still name a tool it saw earlier in the conversation
             return f"The {name} tool is switched off in Mesh's settings."
+        progress_callback = None
+        if on_progress is not None:
+            async def progress_callback(progress: float, total: float | None, message: str | None) -> None:
+                if not message:
+                    return
+                try:
+                    await on_progress(message)
+                except Exception as exc:  # noqa: BLE001 - a status line must never fail the call
+                    logger.warning("mcp_progress_failed", tool=name, error=str(exc))
+
         try:
-            result = await session.call_tool(name, arguments)
+            result = await session.call_tool(name, arguments, progress_callback=progress_callback)
         except MCPError as exc:
             # Mesh's own servers return failures as text; third-party ones
             # may answer with a JSON-RPC error instead. Hand it to the

@@ -1,3 +1,4 @@
+import shutil
 from configparser import ConfigParser
 from pathlib import Path
 
@@ -11,6 +12,14 @@ APPLICATION_DIRS = [
 CHROME_DESKTOP_ID_CANDIDATES = [
     "google-chrome",
     "com.google.Chrome",
+    "google-chrome-stable",
+    "chromium-browser",
+    "chromium",
+]
+
+# Executables on PATH, for launching Chrome directly with Mesh's own flags
+CHROME_BINARY_CANDIDATES = [
+    "google-chrome",
     "google-chrome-stable",
     "chromium-browser",
     "chromium",
@@ -68,4 +77,12 @@ def resolve_chrome() -> str | None:
         for candidate in CHROME_DESKTOP_ID_CANDIDATES:
             if (app_dir / f"{candidate}.desktop").exists():
                 return candidate
+    return None
+
+
+def resolve_chrome_binary() -> str | None:
+    for candidate in CHROME_BINARY_CANDIDATES:
+        path = shutil.which(candidate)
+        if path:
+            return path
     return None

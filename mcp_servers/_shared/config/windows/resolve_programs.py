@@ -49,3 +49,8 @@ def resolve_chrome() -> str | None:
             return path
     except OSError:
         return None
+
+
+def resolve_chrome_binary() -> str | None:
+    # App Paths already points at chrome.exe itself
+    return resolve_chrome()

@@ -1,0 +1,28 @@
+<!doctype html>
+<html><head><title>Probe page</title></head>
+<body>
+<header><nav aria-label="Primary"><a href="/">Home</a> <a href="/docs">Docs</a> <a href="/docs">Docs</a> <button aria-label=""></button></nav></header>
+<main>
+<h1>Sign in to Probe</h1>
+<p>Welcome back. This paragraph is prose and should not appear in the interactive view.</p>
+<form aria-label="Login">
+<label>Email <input type="email" name="email" value="ada@example.com"></label>
+<label>Password <input type="password" name="pw" value="hunter2"></label>
+<label><input type="checkbox" checked> Remember me</label>
+<label>Country <select><option>Canada</option><option>France</option><option selected>Japan</option></select></label>
+<button type="submit">Sign in</button>
+<button disabled>Disabled thing</button>
+</form>
+<h2>More</h2>
+<a href="second.html" target="_blank">Open second in new tab</a>
+<a href="second.html">Go to second</a>
+
+<div role="button" tabindex="0">Custom widget</div>
+<div tabindex="0" style="overflow:auto;height:20px">scroll area<br>line</div>
+<details><summary>Show details</summary><p>hidden</p></details>
+<textarea aria-label="Notes">some notes</textarea>
+<div contenteditable="true" aria-label="Rich editor">rich</div>
+<ul role="listbox" aria-label="Sizes"><li role="option" aria-selected="true">Small</li><li role="option">Large</li></ul>
+<iframe srcdoc="<button>Inside frame</button>"></iframe>
+</main>
+</body></html>

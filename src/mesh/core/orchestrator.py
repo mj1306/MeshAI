@@ -27,6 +27,20 @@ from mesh.tts.speak import Speaker
 
 logger = get_logger(__name__)
 
+# shared by the voice and typed prompts
+_BROWSER_PROMPT = (
+    " To read a web page or do something in one, use the browser_* tools, "
+    "which drive Mesh's own Chrome window: browser_navigate opens the page, "
+    "browser_snapshot lists its buttons, links and fields with refs (e.g. "
+    "e12), and browser_click, browser_type, browser_select and "
+    "browser_press_key act on a ref. Take a new snapshot after the page "
+    "changes rather than guessing refs. On a long page, pass query to "
+    "browser_snapshot to find the one control you need, and read articles "
+    "or results with browser_get_text rather than a full snapshot. If a "
+    "site needs the user to sign in, ask them to sign in in Mesh's Chrome "
+    "window and tell you when they're done."
+)
+
 SYSTEM_PROMPT = (
     "You are Mesh, a voice-activated automation assistant running on the "
     "user's own machine. Address the user in a friendly manner. "
@@ -70,6 +84,10 @@ SYSTEM_PROMPT = (
     "the part before [[screen]] is spoken; the part after is shown on "
     "screen and never read aloud, so don't narrate it and don't repeat "
     "it in speech. Never solve a problem in spoken prose."
+    + _BROWSER_PROMPT
+    + " Browsing takes a few steps, so before your first browser tool call, "
+    "say one short sentence about what you're doing (e.g. 'Let me pull up "
+    "that page.'); don't narrate each step after that."
     + proposals.PROMPT
 )
 
@@ -277,6 +295,7 @@ TEXT_SYSTEM_PROMPT = (
     "tools create or modify persistent state (their descriptions say so "
     "explicitly): for those, say what you're about to do and get an "
     "explicit yes before calling the tool."
+    + _BROWSER_PROMPT
     + proposals.PROMPT
 )
 
@@ -510,14 +529,24 @@ async def _turn_loop(
                 logger.info(
                     "tool_dispatched", tool=tool_call.name, arguments=tool_call.input
                 )
-                await broadcast_state("thinking", f"Using {tool_call.name}…", source=source)
+                await broadcast_state(
+                    "thinking", f"Using {tool_call.name}…", source=source, activity=True
+                )
                 await _broadcast_turn(session_id, "tool", tool_call.name)
+
+                async def on_progress(message: str) -> None:
+                    # what the tool says it's doing, e.g. "Reading the page on github.com…"
+                    await broadcast_state("thinking", message, source=source, activity=True)
+                    await _broadcast_turn(session_id, "activity", message)
+
                 if tool_call.name == "end_conversation":
                     result_text = "Ending the conversation."
                 else:
                     result_text = await proposals.call(tool_call.name, tool_call.input, session_id)
                     if result_text is None:
-                        result_text = await mcp.call_tool(tool_call.name, tool_call.input)
+                        result_text = await mcp.call_tool(
+                            tool_call.name, tool_call.input, on_progress=on_progress
+                        )
                 logger.info("tool_result", tool=tool_call.name, result=result_text)
                 return ToolResult(tool_call_id=tool_call.id, content=result_text)
 

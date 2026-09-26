@@ -309,6 +309,7 @@ export function ConsoleView() {
 
     if (fromVoice) {
       if (event.event === "tool") setVoiceActivity(`Using ${event.text}…`);
+      else if (event.event === "activity") setVoiceActivity(event.text);
       else setVoiceActivity(null);
       if (event.event === "delta") voiceDraftRef.current += event.text;
       if (event.event === "screen") {
@@ -332,6 +333,10 @@ export function ConsoleView() {
     }
     if (event.event === "tool") {
       setActivity(`Using ${event.text}…`);
+      return;
+    }
+    if (event.event === "activity") {
+      setActivity(event.text);
       return;
     }
     if (event.event === "error") {
@@ -364,6 +369,7 @@ export function ConsoleView() {
     state,
     stateText,
     stateSource,
+    stateIsActivity,
     spokenText,
     sessionsVersion,
     reviewCounts,
@@ -501,10 +507,10 @@ export function ConsoleView() {
     if (state === "listening") {
       setVoiceTranscript(null);
       setVoiceActivity(null);
-    } else if (state === "thinking" && stateText && !stateText.startsWith("Using ")) {
+    } else if (state === "thinking" && stateText && !stateIsActivity) {
       setVoiceTranscript(stateText);
     }
-  }, [state, stateText]);
+  }, [state, stateText, stateIsActivity]);
 
   const onVoiceEntered = useCallback(() => setVoicePhase("active"), []);
   const onVoiceExited = useCallback(() => {
