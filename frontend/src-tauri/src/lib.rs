@@ -160,7 +160,9 @@ pub fn run() {
       hud_handoff_end,
       show_console,
       hud_restore_started,
-      hud_restore_end
+      hud_restore_end,
+      backend::backend_exit,
+      backend::restart_backend
     ])
     .setup(|app| {
       // Registered in release too: without it, a packaged build that fails

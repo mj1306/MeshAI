@@ -2574,3 +2574,19 @@
 }
 
 .startup-gate__action:hover { filter: brightness(1.1); }
+
+.startup-gate__log {
+  margin: calc(20 * var(--u)) 0 0;
+  font-size: calc(20 * var(--u));
+  line-height: 1.5;
+  color: var(--console-text-dim);
+}
+
+/* Selectable, so it can be copied into a bug report or Finder's Go to Folder. */
+.startup-gate__path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--console-text);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}

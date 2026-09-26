@@ -3,17 +3,23 @@ import type { StartupEvent } from "./useConsoleSocket";
 /**
  * Covers the console until the backend can actually take a turn.
  *
- * A packaged first run spends a while here: ~350MB of voice models are
- * downloaded on first launch rather than shipped in the installer. Without
+ * A packaged first run spends a while here: the voice and speech models
+ * (~800MB at the default Whisper size) are downloaded on first launch rather
+ * than shipped in the installer. Without
  * this the window renders as a normal, fully interactive console whose every
  * request fails.
  */
 export function StartupGate({
   startup,
   onOpenSettings,
+  logPath,
+  onRestart,
 }: {
   startup: StartupEvent;
   onOpenSettings: () => void;
+  // Set when the packaged backend process has exited (see useBackendProcess).
+  logPath?: string;
+  onRestart?: () => void;
 }) {
   if (startup.phase === "ready") return null;
 
@@ -34,7 +40,7 @@ export function StartupGate({
       : phase === "error"
         ? (detail ?? "Something went wrong during startup. See the logs for details.")
         : phase === "downloading"
-          ? "This happens once. The voice models are about 350MB and are kept for next time."
+          ? "This happens once. The models are kept for next time."
           : detail
             ? `Loading ${detail}…`
             : "One moment…";
@@ -64,6 +70,18 @@ export function StartupGate({
         {phase === "needs_setup" && (
           <button type="button" className="startup-gate__action" onClick={onOpenSettings}>
             Open Settings
+          </button>
+        )}
+
+        {phase === "error" && logPath && (
+          <p className="startup-gate__log">
+            Details are in <span className="startup-gate__path">{logPath}</span>
+          </p>
+        )}
+
+        {phase === "error" && onRestart && (
+          <button type="button" className="startup-gate__action" onClick={onRestart}>
+            Restart Mesh
           </button>
         )}
 

@@ -163,9 +163,14 @@ export function useConsoleSocket(onTurn: (event: TurnEvent) => void) {
   };
   const stopSpeaking = () => sendCommand("stop_speaking");
   const cancelTurn = () => sendCommand("cancel_turn");
+  // For a backend restart: the last phase heard was from the old process
+  // ("ready", or its error), and the new one hasn't connected yet.
+  const resetStartup = () =>
+    setStartup({ type: "startup", phase: "starting", detail: null, progress: null });
 
   return {
     startup,
+    resetStartup,
     state,
     stateText,
     stateSource,

@@ -815,20 +815,23 @@ async def main() -> None:
 
     llm = create_llm_client(settings)
 
-    await hud_server.set_startup_status("loading", detail="speech recognition")
-    transcriber = Transcriber(model_size=settings.whisper_model_size)
-
-    # Must happen before Speaker: onnxruntime fails on a missing model file
-    # with an opaque protobuf error rather than anything actionable.
+    # Everything is fetched before anything loads: onnxruntime fails on a
+    # missing Kokoro file with an opaque protobuf error, and the Whisper model
+    # is 464MB that faster-whisper would otherwise download with no progress.
     async def _download_progress(label: str, pct: int | None) -> None:
         await hud_server.set_startup_status("downloading", detail=label, progress=pct)
 
     try:
         await models.ensure_models(_download_progress)
-    except Exception as exc:  # noqa: BLE001 - network, disk, anything
+    except models.DownloadFailed as exc:
         logger.error("model_download_failed", error=str(exc))
-        await hud_server.set_startup_status("error", detail=f"Couldn't download the {exc}")
+        await hud_server.set_startup_status("error", detail=str(exc))
         raise
+
+    await hud_server.set_startup_status("loading", detail="speech recognition")
+    # Off the event loop, so the console's socket keeps being served while
+    # CTranslate2 loads the model.
+    transcriber = await asyncio.to_thread(Transcriber, models.whisper_model())
 
     await hud_server.set_startup_status("loading", detail="voice")
     speaker = Speaker(

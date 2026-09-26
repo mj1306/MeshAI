@@ -13,7 +13,8 @@ import { SettingsView } from "./SettingsView";
 import { StartupGate } from "./StartupGate";
 import { SkillsView } from "./SkillsView";
 import { AttachmentChip, type PendingAttachment } from "./AttachmentChip";
-import { useConsoleSocket, type TurnEvent } from "./useConsoleSocket";
+import { useConsoleSocket, type StartupEvent, type TurnEvent } from "./useConsoleSocket";
+import { useBackendProcess } from "./useBackendProcess";
 import { ChatView, type ChatMessage } from "./ChatView";
 import { VoiceOverlay, type VoicePhase } from "./VoiceOverlay";
 import { VoiceSphere } from "./VoiceSphere";
@@ -378,7 +379,24 @@ export function ConsoleView() {
     cancelTurn,
     setActiveSession,
     startup,
+    resetStartup,
   } = useConsoleSocket(onTurn);
+  const backend = useBackendProcess();
+  // A dead backend outranks whatever phase its socket last reported - except
+  // its own error, which says more than "stopped unexpectedly" (it reports,
+  // then exits).
+  const gateStartup: StartupEvent = backend.exit
+    ? {
+        type: "startup",
+        phase: "error",
+        detail: startup.phase === "error" && startup.detail ? startup.detail : backend.exit.message,
+        progress: null,
+      }
+    : startup;
+  const restartBackend = () => {
+    resetStartup();
+    backend.restart().catch(() => {});
+  };
 
   useEffect(() => {
     setActiveSession(activeSessionId);
@@ -652,7 +670,12 @@ export function ConsoleView() {
       data-resizing={sidebar.dragging}
       style={{ "--sidebar-w": `calc(${sidebar.widthU} * var(--u))` } as React.CSSProperties}
     >
-      <StartupGate startup={startup} onOpenSettings={() => setView("settings")} />
+      <StartupGate
+        startup={gateStartup}
+        onOpenSettings={() => setView("settings")}
+        logPath={backend.exit?.log_path}
+        onRestart={backend.exit ? restartBackend : undefined}
+      />
       <aside
         className={`console-sidebar${sidebarShown ? "" : " console-sidebar--collapsed"}`}
         data-node-id="19:73"

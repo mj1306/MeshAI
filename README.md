@@ -57,9 +57,21 @@ The wake-word/VAD step can be skipped if you set `WAKE_WORD_ENABLED=false` in `.
 
 Say the wake word ("Hey Jarvis" by default), press Enter, or click the Mesh widget to start recording - it stops automatically once you finish talking. Ctrl+C to quit.
 
+## Desktop app (macOS)
+
+Mesh also builds as a standalone `Mesh.app` / `.dmg` that needs no Python, uv or checkout: the backend is frozen with PyInstaller and bundled inside the Tauri app. Models download on first launch.
+
+```bash
+packaging/macos/build.sh   # -> frontend/src-tauri/target/release/bundle/{macos,dmg}/
+```
+
+**Signing.** Builds aren't notarized (that needs a paid Apple Developer ID). They can still be signed with one self-signed certificate, which keeps microphone and folder permissions from being asked again after every update. Make it once with `packaging/macos/make-signing-cert.sh`; `build.sh` signs with it from then on. Keep the `~/.mesh-signing/` folder it creates backed up, and share that one folder with anyone else producing builds rather than having them make their own.
+
+**Opening a shared build.** macOS blocks apps from unidentified developers the first time. After the first launch attempt, go to System Settings → Privacy & Security and click **Open Anyway** (once per downloaded version). Alternatively, after copying Mesh to Applications: `xattr -dr com.apple.quarantine /Applications/Mesh.app`.
+
 ## Notes
 
-- First run downloads the faster-whisper STT model automatically (no action needed).
+- First run downloads the faster-whisper STT model automatically into `models/whisper/` (a copy already in the Hugging Face cache is reused instead).
 - GPU acceleration (STT + TTS) is used automatically on Windows if an NVIDIA GPU and CUDA runtime are available, falling back to CPU otherwise.
 - Optional integrations (Spotify, Gmail, weather, web search) are configured entirely through `.env` — nothing to install unless you want them.
 - The wake word is currently "Hey Jarvis" - a pretrained placeholder that ships with zero setup, not custom-trained branding. Swappable later via `WAKE_WORD_NAME` in `.env` once a custom model exists.
